@@ -19,6 +19,7 @@ from core.calculator import (
 )
 from core.models import Device, House
 from core.scenarios import change_hours, compare, replace_device
+from charts import CURRENT_COLOR, breakdown_chart, scenario_device_chart
 
 LIBRARY_PATH = Path(__file__).parent / "data" / "devices.json"
 
@@ -133,6 +134,8 @@ rows = [
     }
     for r in device_breakdown(house, unit_price)
 ]
+st.subheader("Cihaz bazlı tüketim dağılımı")
+st.plotly_chart(breakdown_chart(house, unit_price), key="chart_breakdown")
 st.dataframe(rows, hide_index=True)
 
 # --- 3. Cihaz düzenle / sil -----------------------------------------------
@@ -165,8 +168,9 @@ with st.expander("✏️ Cihazı düzenle veya sil"):
 st.header("3. Senaryo: Şunu değiştirirsem ne olur?")
 
 
-def show_comparison(result, key):
-    """Mevcut / yeni durum metrikleri ve karşılaştırma grafiği."""
+def show_comparison(current, new, key):
+    """Mevcut / senaryo metrikleri, toplam karşılaştırma ve cihaz bazlı grafik."""
+    result = compare(current, new, unit_price)
     col1, col2, col3 = st.columns(3)
     col1.metric("Aylık tüketim", f"{result.new_kwh:.1f} kWh", f"{result.kwh_diff:+.1f} kWh",
                 delta_color="inverse")
@@ -174,12 +178,14 @@ def show_comparison(result, key):
                 delta_color="inverse")
     col3.metric("Değişim", f"%{result.percent_change:+.1f}")
     fig = go.Figure(go.Bar(
-        x=["Mevcut", "Yeni"], y=[result.current_cost, result.new_cost],
+        x=["Mevcut", "Senaryo"], y=[result.current_cost, result.new_cost],
         text=[f"{result.current_kwh:.1f} kWh", f"{result.new_kwh:.1f} kWh"],
-        marker_color=["#888888", "#2e8b57" if result.cost_diff <= 0 else "#c0392b"],
+        marker_color=[CURRENT_COLOR, "#2e8b57" if result.cost_diff <= 0 else "#c0392b"],
     ))
-    fig.update_layout(yaxis_title="Aylık maliyet (TL)", height=320, margin=dict(t=20))
-    st.plotly_chart(fig, width="stretch", key=key)
+    fig.update_layout(yaxis_title="Aylık maliyet (TL)", height=320, margin=dict(t=30, l=70))
+    left, right = st.columns([1, 2])
+    left.plotly_chart(fig, width="stretch", key=key)
+    right.plotly_chart(scenario_device_chart(current, new), width="stretch", key=f"{key}_devices")
 
 
 tab_hours, tab_replace = st.tabs(["⏱️ Kullanım süresini değiştir", "🔄 Cihazı değiştir"])
@@ -191,7 +197,7 @@ with tab_hours:
         f"Yeni günlük kullanım (saat) — şu an {current_hours:g}", 0.0, 24.0,
         float(current_hours), 0.5, key=f"sc_hours_{target}",
     )
-    show_comparison(compare(house, change_hours(house, target, new_hours=new_hours_value), unit_price), key="chart_hours")
+    show_comparison(house, change_hours(house, target, new_hours=new_hours_value), key="chart_hours")
 
 with tab_replace:
     old_name = st.selectbox("Değiştirilecek cihaz", list(devices_by_name), key="sc_rep_old")
@@ -201,6 +207,6 @@ with tab_replace:
     try:
         replacement = Device(new_choice, float(lib_item["power_w"]), float(lib_item["hours_per_day"]))
         new_house = replace_device(house, old_name, replacement, keep_hours=keep)
-        show_comparison(compare(house, new_house, unit_price), key="chart_replace")
+        show_comparison(house, new_house, key="chart_replace")
     except ValueError as e:
         st.error(str(e))
