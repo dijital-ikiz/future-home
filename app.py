@@ -165,7 +165,7 @@ with st.expander("✏️ Cihazı düzenle veya sil"):
 st.header("3. Senaryo: Şunu değiştirirsem ne olur?")
 
 
-def show_comparison(result):
+def show_comparison(result, key):
     """Mevcut / yeni durum metrikleri ve karşılaştırma grafiği."""
     col1, col2, col3 = st.columns(3)
     col1.metric("Aylık tüketim", f"{result.new_kwh:.1f} kWh", f"{result.kwh_diff:+.1f} kWh",
@@ -179,7 +179,7 @@ def show_comparison(result):
         marker_color=["#888888", "#2e8b57" if result.cost_diff <= 0 else "#c0392b"],
     ))
     fig.update_layout(yaxis_title="Aylık maliyet (TL)", height=320, margin=dict(t=20))
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, width="stretch", key=key)
 
 
 tab_hours, tab_replace = st.tabs(["⏱️ Kullanım süresini değiştir", "🔄 Cihazı değiştir"])
@@ -191,7 +191,7 @@ with tab_hours:
         f"Yeni günlük kullanım (saat) — şu an {current_hours:g}", 0.0, 24.0,
         float(current_hours), 0.5, key=f"sc_hours_{target}",
     )
-    show_comparison(compare(house, change_hours(house, target, new_hours=new_hours_value), unit_price))
+    show_comparison(compare(house, change_hours(house, target, new_hours=new_hours_value), unit_price), key="chart_hours")
 
 with tab_replace:
     old_name = st.selectbox("Değiştirilecek cihaz", list(devices_by_name), key="sc_rep_old")
@@ -201,6 +201,6 @@ with tab_replace:
     try:
         replacement = Device(new_choice, float(lib_item["power_w"]), float(lib_item["hours_per_day"]))
         new_house = replace_device(house, old_name, replacement, keep_hours=keep)
-        show_comparison(compare(house, new_house, unit_price))
+        show_comparison(compare(house, new_house, unit_price), key="chart_replace")
     except ValueError as e:
         st.error(str(e))

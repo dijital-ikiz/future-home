@@ -3,7 +3,7 @@
 Mevcut evin (House) bir kopyası üzerinde "ya şunu değiştirirsem?" senaryoları uygular
 ve mevcut / yeni durumu kıyaslar. Orijinal ev hiçbir zaman değiştirilmez.
 """
-
+from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 
