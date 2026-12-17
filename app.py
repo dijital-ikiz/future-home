@@ -6,6 +6,7 @@
 import json
 from pathlib import Path
 
+import plotly.graph_objects as go
 import streamlit as st
 
 from core.calculator import (
@@ -17,6 +18,7 @@ from core.calculator import (
     house_monthly_kwh,
 )
 from core.models import Device, House
+from core.scenarios import change_hours, compare, replace_device
 
 LIBRARY_PATH = Path(__file__).parent / "data" / "devices.json"
 
@@ -158,3 +160,47 @@ with st.expander("✏️ Cihazı düzenle veya sil"):
         house.remove_device(selected)
         st.session_state.message = ("success", f"'{selected}' silindi.")
         st.rerun()
+
+# --- 4. Senaryolar --------------------------------------------------------
+st.header("3. Senaryo: Şunu değiştirirsem ne olur?")
+
+
+def show_comparison(result, key):
+    """Mevcut / yeni durum metrikleri ve karşılaştırma grafiği."""
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Aylık tüketim", f"{result.new_kwh:.1f} kWh", f"{result.kwh_diff:+.1f} kWh",
+                delta_color="inverse")
+    col2.metric("Aylık maliyet", f"{result.new_cost:.2f} TL", f"{result.cost_diff:+.2f} TL",
+                delta_color="inverse")
+    col3.metric("Değişim", f"%{result.percent_change:+.1f}")
+    fig = go.Figure(go.Bar(
+        x=["Mevcut", "Yeni"], y=[result.current_cost, result.new_cost],
+        text=[f"{result.current_kwh:.1f} kWh", f"{result.new_kwh:.1f} kWh"],
+        marker_color=["#888888", "#2e8b57" if result.cost_diff <= 0 else "#c0392b"],
+    ))
+    fig.update_layout(yaxis_title="Aylık maliyet (TL)", height=320, margin=dict(t=20))
+    st.plotly_chart(fig, width="stretch", key=key)
+
+
+tab_hours, tab_replace = st.tabs(["⏱️ Kullanım süresini değiştir", "🔄 Cihazı değiştir"])
+
+with tab_hours:
+    target = st.selectbox("Cihaz", list(devices_by_name), key="sc_hours_device")
+    current_hours = devices_by_name[target].hours_per_day
+    new_hours_value = st.slider(
+        f"Yeni günlük kullanım (saat) — şu an {current_hours:g}", 0.0, 24.0,
+        float(current_hours), 0.5, key=f"sc_hours_{target}",
+    )
+    show_comparison(compare(house, change_hours(house, target, new_hours=new_hours_value), unit_price), key="chart_hours")
+
+with tab_replace:
+    old_name = st.selectbox("Değiştirilecek cihaz", list(devices_by_name), key="sc_rep_old")
+    new_choice = st.selectbox("Yeni cihaz (kütüphaneden)", list(library), key="sc_rep_new")
+    keep = st.checkbox("Eski cihazın kullanım süresini koru", value=True, key="sc_rep_keep")
+    lib_item = library[new_choice]
+    try:
+        replacement = Device(new_choice, float(lib_item["power_w"]), float(lib_item["hours_per_day"]))
+        new_house = replace_device(house, old_name, replacement, keep_hours=keep)
+        show_comparison(compare(house, new_house, unit_price), key="chart_replace")
+    except ValueError as e:
+        st.error(str(e))
