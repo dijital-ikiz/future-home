@@ -138,7 +138,7 @@ with st.sidebar:
 if active.devices:
     rows_all = device_breakdown(active, unit_price)
     top = rows_all[0]
-    say = (f"Faturanızın <b>%{top['share_percent']:.0f}</b>'i tek bir cihazdan: <b>{top['name']}</b>."
+    say = (f"Faturanın <b>%{top['share_percent']:.0f}</b> kadarı tek bir cihazdan geliyor: <b>{top['name']}</b>."
            if top["share_percent"] >= 30 else f"En çok tüketen cihaz: <b>{top['name']}</b>.")
     shares = [(r["name"], r["share_percent"]) for r in rows_all]
     hero = hero_html(f"{house_monthly_cost(active, unit_price):.2f}", f"{house_monthly_kwh(active):.1f}",
@@ -346,10 +346,11 @@ with tab_scenario:
                         unsafe_allow_html=True,
                     )
                     m1, m2 = st.columns(2)
+                    delta_color = "inverse" if abs(result.kwh_diff) >= 0.05 else "off"
                     m1.metric("Senaryoda aylık tüketim", f"{result.new_kwh:.1f} kWh",
-                              f"{result.kwh_diff:+.1f} kWh", delta_color="inverse")
+                              f"{result.kwh_diff:+.1f} kWh", delta_color=delta_color)
                     m2.metric("Senaryoda aylık maliyet", f"{result.new_cost:.2f} TL",
-                              f"{result.cost_diff:+.2f} TL", delta_color="inverse")
+                              f"{result.cost_diff:+.2f} TL", delta_color=delta_color)
 
         if new_house is not None:
             with st.container(key="card-scenario-charts"):
@@ -360,7 +361,7 @@ with tab_scenario:
                     text=[f"{result.current_kwh:.1f} kWh", f"{result.new_kwh:.1f} kWh"],
                     textposition="outside", textangle=0, cliponaxis=False,
                     marker_color=[CURRENT_COLOR,
-                                  "#0f7b4f" if result.cost_diff <= 0 else RED],
+                                  "#0f7b4f" if result.cost_diff < 0 else RED if result.cost_diff > 0 else CURRENT_COLOR],
                 ))
                 totals.update_layout(yaxis_title="Aylık maliyet (TL)", height=340,
                                      margin=dict(t=30, l=70, r=10, b=40))
