@@ -11,8 +11,27 @@ import plotly.graph_objects as go
 from core.calculator import DEFAULT_UNIT_PRICE, device_breakdown, monthly_kwh
 from core.models import House
 
-CURRENT_COLOR = "#9c9c9c"   # mevcut durum: nötr gri
-SCENARIO_COLOR = "#257de0"  # senaryo / tüketim: mavi
+CURRENT_COLOR = "#c3c9d6"   # mevcut durum: nötr gri
+SCENARIO_COLOR = "#0f172a"  # senaryo / tüketim: koyu lacivert
+TOP_COLOR = "#ffc933"       # en çok tüketen cihaz (ui.py'deki amber ile aynı)
+RED = "#b4382c"             # artış / uyarı
+INK = "#0f172a"
+MUTED = "#5b6578"
+GRID = "#eceff5"
+
+
+def style(fig: go.Figure) -> go.Figure:
+    """Tüm grafiklere ortak yazı tipi, ızgara ve şeffaf zemin uygular."""
+    fig.update_layout(
+        font=dict(family="Plus Jakarta Sans, sans-serif", size=13, color=INK),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        hoverlabel=dict(bgcolor="#ffffff", font_size=13, bordercolor=GRID),
+    )
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, title_font=dict(size=12, color=MUTED),
+                     tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, title_font=dict(size=12, color=MUTED),
+                     tickfont=dict(color=INK))
+    return fig
 
 
 def breakdown_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE) -> go.Figure:
@@ -23,9 +42,9 @@ def breakdown_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE) -> go.
         x=[r["monthly_kwh"] for r in rows],
         y=[r["name"] for r in rows],
         orientation="h",
-        marker_color=SCENARIO_COLOR,
+        marker_color=[TOP_COLOR if i == len(rows) - 1 else SCENARIO_COLOR for i in range(len(rows))],
         text=[f"%{r['share_percent']:.0f}" for r in rows],
-        textposition="outside",
+        textposition="outside", cliponaxis=False, textfont=dict(color=MUTED),
         customdata=[[r["monthly_cost"], r["share_percent"]] for r in rows],
         hovertemplate=(
             "<b>%{y}</b><br>%{x:.1f} kWh/ay<br>%{customdata[0]:.2f} TL/ay"
@@ -35,10 +54,11 @@ def breakdown_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE) -> go.
     fig.update_layout(
         xaxis_title="Aylık tüketim (kWh)",
         height=max(250, 35 * len(rows) + 80),
-        margin=dict(t=10, l=10, r=50, b=40),
+        margin=dict(t=10, l=10, r=70, b=40),
         showlegend=False,
+        yaxis=dict(showgrid=False),
     )
-    return fig
+    return style(fig)
 
 
 def scenario_device_chart(current: House, new: House) -> go.Figure:
@@ -71,4 +91,4 @@ def scenario_device_chart(current: House, new: House) -> go.Figure:
         margin=dict(t=30, l=10, r=10, b=40),
         legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0, traceorder="reversed"),
     )
-    return fig
+    return style(fig)

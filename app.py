@@ -9,21 +9,44 @@ from pathlib import Path
 import plotly.graph_objects as go
 import streamlit as st
 
+from charts import CURRENT_COLOR, RED, style, breakdown_chart, scenario_device_chart
 from core.calculator import (
     DEFAULT_UNIT_PRICE,
-    daily_kwh,
     device_breakdown,
     house_daily_kwh,
     house_monthly_cost,
     house_monthly_kwh,
+    monthly_cost,
+    monthly_kwh,
 )
 from core.models import Device, House
 from core.scenarios import change_hours, compare, replace_device
-from charts import CURRENT_COLOR, breakdown_chart, scenario_device_chart
+from ui import (
+    CATS,
+    CSS,
+    category_of,
+    device_icon_key,
+    gauge_html,
+    qcard_html,
+    empty_state_html,
+    hero_html,
+    preview_html,
+    result_html,
+    row_bar_html,
+    row_name_html,
+    tip_html,
+    val_html,
+)
 
 LIBRARY_PATH = Path(__file__).parent / "data" / "devices.json"
+CHART_CONFIG = {"displayModeBar": False}  # grafiklerin üstündeki araç çubuğunu gizle
+SAMPLE_DEVICES = [
+    "Klima (inverter olmayan)", "Buzdolabı (eski)", "Akkor ampul", "Televizyon",
+    "Çamaşır makinesi", "Elektrikli fırın", "Modem",
+]
 
-st.set_page_config(page_title="Future Home", page_icon="🏠", layout="wide")
+st.set_page_config(page_title="Future Home", page_icon=":material/bolt:", layout="wide")
+st.markdown(CSS, unsafe_allow_html=True)
 
 
 # --- Yardımcılar ----------------------------------------------------------
@@ -35,178 +58,313 @@ def load_library():
 
 
 def get_house():
-    """Ev, sayfa yenilense de kaybolmasın diye session_state'te tutulur."""
+    """Ev, her tıklamada sıfırlanmasın diye session_state'te tutulur."""
     if "house" not in st.session_state:
         st.session_state.house = House()
     return st.session_state.house
 
 
+def transparent(fig):
+    """Grafiğin arka planını şeffaf yapar; beyaz kartın üstünde temiz dursun."""
+    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+    return style(fig)
+
+
+def notify(kind, text):
+    """Mesajı bir sonraki çalıştırmada göstermek üzere saklar."""
+    st.session_state.message = (kind, text)
+
+
 def try_add(house, name, power_w, hours_per_day):
     try:
         house.add_device(Device(name.strip(), power_w, hours_per_day))
-        st.session_state.message = ("success", f"'{name.strip()}' eklendi.")
+        notify("success", f"{name.strip()} eve eklendi.")
     except ValueError as e:
-        st.session_state.message = ("error", str(e))
+        notify("error", str(e))
+
+
+def load_sample(house, library):
+    house.devices.clear()
+    for name in SAMPLE_DEVICES:
+        item = library[name]
+        house.add_device(Device(name, float(item["power_w"]), float(item["hours_per_day"])))
+    notify("success", "Örnek ev yüklendi.")
+
+
+def clear_switches():
+    """Evi yenilerken 'hesaba dahil' anahtarlarını da sıfırla."""
+    st.session_state.off = set()
+    for key in [k for k in st.session_state if str(k).startswith("on_")]:
+        del st.session_state[key]
+
+
+def set_on(name):
+    """Anahtar değişince cihazı hesaba kat / çıkar."""
+    off = st.session_state.setdefault("off", set())
+    if st.session_state[f"on_{name}"]:
+        off.discard(name)
+    else:
+        off.add(name)
 
 
 house = get_house()
 library = load_library()
+off = st.session_state.setdefault("off", set())
+active = House()
+for _d in house.devices:
+    if _d.name not in off:
+        active.add_device(_d)
 
-st.title("🏠 Future Home")
-st.caption("Yapay zekâ destekli ev dijital ikizi")
-
-# --- Kenar çubuğu: birim fiyat --------------------------------------------
+# --- Kenar çubuğu ----------------------------------------------------------
 with st.sidebar:
-    st.header("Ayarlar")
+    st.subheader("Ayarlar")
     unit_price = st.number_input(
-        "Elektrik birim fiyatı (TL/kWh)",
-        min_value=0.0,
-        value=DEFAULT_UNIT_PRICE,
-        step=0.1,
-        help="Faturanızdaki kWh başına fiyatı girin.",
+        "Elektrik birim fiyatı (TL/kWh)", min_value=0.0, value=DEFAULT_UNIT_PRICE,
+        step=0.1, help="Faturanızdaki kWh başına fiyatı girin.",
     )
+    st.divider()
+    if st.button("Örnek evi yükle", icon=":material/home:", width="stretch"):
+        clear_switches()
+        load_sample(house, library)
+        st.rerun()
+    if st.button("Evi sıfırla", icon=":material/delete:", width="stretch", disabled=not house.devices):
+        clear_switches()
+        house.devices.clear()
+        notify("success", "Ev sıfırlandı.")
+        st.rerun()
+    st.caption("Hesaplamalar: günlük kWh = W × saat ÷ 1000, aylık = günlük × 30.")
 
-# --- Bir önceki işlemin mesajı --------------------------------------------
+# --- Üst bant ---------------------------------------------------------------
+if active.devices:
+    rows_all = device_breakdown(active, unit_price)
+    top = rows_all[0]
+    say = (f"Faturanın <b>%{top['share_percent']:.0f}</b> kadarı tek bir cihazdan geliyor: <b>{top['name']}</b>."
+           if top["share_percent"] >= 30 else f"En çok tüketen cihaz: <b>{top['name']}</b>.")
+    shares = [(r["name"], r["share_percent"]) for r in rows_all]
+    hero = hero_html(f"{house_monthly_cost(active, unit_price):.2f}", f"{house_monthly_kwh(active):.1f}",
+                     f"{house_daily_kwh(active):.2f}", f"{len(active.devices)}/{len(house.devices)}", shares, say)
+elif house.devices:
+    hero = hero_html("0.00", "0.0", "0.00", f"0/{len(house.devices)}", None,
+                     "Tüm cihazlar kapalı. Listeden açarak hesaba katın.")
+else:
+    hero = hero_html("—", "—", "—", "0", None, "Cihazlarınızı ekleyin; faturanızın nereye gittiğini görün.")
+st.markdown(hero, unsafe_allow_html=True)
+
 if "message" in st.session_state:
     kind, text = st.session_state.pop("message")
-    (st.success if kind == "success" else st.error)(text)
+    if kind == "success":
+        st.toast(text, icon=":material/check_circle:")
+    else:
+        st.error(text)
 
-# --- 1. Cihaz ekleme ------------------------------------------------------
-st.header("1. Cihaz ekle")
-tab_library, tab_manual = st.tabs(["📚 Kütüphaneden seç", "✏️ Elle ekle"])
+tab_home, tab_add, tab_scenario = st.tabs([":material/home: Evim", ":material/add_circle: Cihaz ekle", ":material/tune: Senaryolar"])
 
-with tab_library:
-    choice = st.selectbox("Cihaz", list(library))
-    item = library[choice]
-    col1, col2, col3 = st.columns(3)
-    # key içinde seçilen cihaz olduğu için, cihaz değişince alanlar o cihazın
-    # kütüphane değerleriyle yeniden dolar.
-    name = col1.text_input(
-        "Evdeki adı", value=choice, key=f"lib_name_{choice}",
-        help="Aynı cihazdan iki tane varsa farklı ad verin (ör. 'Salon kliması').",
-    )
-    power = col2.number_input(
-        "Güç (W)", min_value=0.0, value=float(item["power_w"]), step=10.0,
-        key=f"lib_power_{choice}",
-    )
-    hours = col3.number_input(
-        "Günlük kullanım (saat)", min_value=0.0, max_value=24.0,
-        value=float(item["hours_per_day"]), step=0.5, key=f"lib_hours_{choice}",
-    )
-    if st.button("Eve ekle", key="add_library"):
-        try_add(house, name, power, hours)
-        st.rerun()
+# --- 1. Evim ----------------------------------------------------------------
+with tab_home:
+    if not house.devices:
+        with st.container(key="card-empty"):
+            st.markdown(empty_state_html(), unsafe_allow_html=True)
+            _, mid, _ = st.columns([3, 2, 3])
+            if mid.button("Örnek evi yükle", icon=":material/home:", type="primary", width="stretch", key="sample_main"):
+                load_sample(house, library)
+                st.rerun()
+    else:
+        rows = device_breakdown(house, unit_price)
+        devices_by_name = {d.name: d for d in house.devices}
+        main_col, side_col = st.columns([2.3, 1], gap="large")
 
-with tab_manual:
-    with st.form("manual_form", clear_on_submit=True):
-        col1, col2, col3 = st.columns(3)
-        name = col1.text_input("Cihaz adı")
-        power = col2.number_input("Güç (W)", min_value=0.0, value=100.0, step=10.0)
-        hours = col3.number_input(
-            "Günlük kullanım (saat)", min_value=0.0, max_value=24.0, value=1.0, step=0.5
+        with main_col:
+            cat = st.pills("Cihaz türü", CATS, default=CATS[0], label_visibility="collapsed",
+                           key="cat_filter") or CATS[0]
+            cat_idx = CATS.index(cat)
+
+            st.markdown("#### En çok tüketenler")
+            qa_cols = st.columns(3)
+            for i, r in enumerate(rows[:3]):
+                dev = devices_by_name[r["name"]]
+                with qa_cols[i].container(key=f"qa-{i}"):
+                    st.markdown(qcard_html(dev.name, dev.power_w, dev.hours_per_day,
+                                           r["monthly_kwh"], r["share_percent"]), unsafe_allow_html=True)
+
+            shown = [(i, r) for i, r in enumerate(rows)
+                     if cat_idx == 0 or category_of(r["name"]) == cat_idx]
+            with st.container(key="card-devices"):
+                st.markdown(f'<div class="fh-rows-head"><h4>Tüm cihazlar · {len(shown)}</h4>'
+                            '<span>Anahtar: hesaba kat</span></div>', unsafe_allow_html=True)
+                biggest = rows[0]["monthly_kwh"] or 1
+                if not shown:
+                    st.caption("Bu türde cihaz yok. Başka bir tür seçin.")
+                for i, r in shown:
+                    device = devices_by_name[r["name"]]
+                    is_off = device.name in off
+                    with st.container(key=f"row-{i}" + ("-off" if is_off else "")):
+                        c_name, c_bar, c_kwh, c_on, c_edit = st.columns(
+                            [3.6, 2.6, 1.7, 0.7, 2.1], vertical_alignment="center")
+                        c_name.markdown(row_name_html(device.name, device.power_w, device.hours_per_day, i == 0),
+                                        unsafe_allow_html=True)
+                        c_bar.markdown(row_bar_html(r["share_percent"], r["monthly_kwh"] / biggest * 100, i == 0),
+                                       unsafe_allow_html=True)
+                        c_kwh.markdown(val_html(f"{r['monthly_kwh']:.1f} kWh",
+                                                f"{r['monthly_cost']:.2f} TL/ay"), unsafe_allow_html=True)
+                        c_on.toggle(f"{device.name} hesaba dahil", value=not is_off, key=f"on_{device.name}",
+                                    label_visibility="collapsed", on_change=set_on, args=(device.name,))
+                        with c_edit.popover("Düzenle", width="stretch"):
+                            new_power = st.number_input(
+                                "Güç (W)", min_value=0.0, value=float(device.power_w), step=10.0,
+                                key=f"edit_power_{device.name}",
+                            )
+                            new_hours = st.number_input(
+                                "Günlük kullanım (saat)", min_value=0.0, max_value=24.0,
+                                value=float(device.hours_per_day), step=0.5,
+                                key=f"edit_hours_{device.name}",
+                            )
+                            save, delete = st.columns(2)
+                            if save.button("Kaydet", type="primary", key=f"save_{device.name}"):
+                                house.update_device(device.name, power_w=new_power, hours_per_day=new_hours)
+                                st.session_state.pop(f"edit_power_{device.name}", None)
+                                st.session_state.pop(f"edit_hours_{device.name}", None)
+                                notify("success", f"{device.name} güncellendi.")
+                                st.rerun()
+                            if delete.button("Sil", key=f"delete_{device.name}"):
+                                house.remove_device(device.name)
+                                off.discard(device.name)
+                                notify("success", f"{device.name} silindi.")
+                                st.rerun()
+
+        with side_col:
+            with st.container(key="card-quick"):
+                st.markdown("#### Hızlı senaryo")
+                pick_box = st.container()
+                gauge_slot = st.empty()
+                if active.devices:
+                    names_on = [d.name for d in active.devices]
+                    pick = pick_box.selectbox("Cihaz", names_on, key="quick_dev")
+                    cur_h = active.get_device(pick).hours_per_day
+                    new_h = st.slider("Günlük kullanım (saat)", 0.0, 24.0, float(cur_h), 0.5,
+                                      key=f"quick_h_{pick}")
+                    gauge_slot.markdown(gauge_html(new_h, cur_h, pick), unsafe_allow_html=True)
+                    res = compare(active, change_hours(active, pick, new_hours=new_h), unit_price)
+                    st.markdown(result_html(res.kwh_diff, res.cost_diff, res.percent_change),
+                                unsafe_allow_html=True)
+                else:
+                    st.info("Önce listeden en az bir cihazı açın.")
+            with st.container(key="card-breakdown"):
+                st.markdown("#### Cihaza göre tüketim")
+                if active.devices:
+                    st.plotly_chart(transparent(breakdown_chart(active, unit_price)), key="chart_breakdown",
+                                    config=CHART_CONFIG)
+
+# --- 2. Cihaz ekle ----------------------------------------------------------
+with tab_add:
+    with st.container(key="card-add"):
+        st.markdown("#### Evinize cihaz ekleyin")
+        mode = st.segmented_control(
+            "Ekleme yöntemi", ["Kütüphaneden seç", "Elle ekle"],
+            default="Kütüphaneden seç", key="add_mode", label_visibility="collapsed",
         )
-        if st.form_submit_button("Eve ekle"):
-            try_add(house, name, power, hours)
-            st.rerun()
+        form_col, preview_col = st.columns([3, 2], gap="large")
+        with form_col:
+            if mode == "Elle ekle":
+                name = st.text_input("Cihaz adı", key="manual_name", placeholder="ör. Akvaryum")
+                defaults = {"power_w": 100.0, "hours_per_day": 1.0}
+                key_suffix = "manual"
+            else:
+                choice = st.selectbox(
+                    "Cihaz", list(library),
+                    key="lib_choice",
+                )
+                name = st.text_input(
+                    "Evdeki adı", value=choice, key=f"lib_name_{choice}",
+                    help="Aynı cihazdan iki tane varsa farklı ad verin (ör. 'Salon kliması').",
+                )
+                defaults = library[choice]
+                key_suffix = choice
+            c1, c2 = st.columns(2)
+            power = c1.number_input(
+                "Güç (W)", min_value=0.0, value=float(defaults["power_w"]), step=10.0,
+                key=f"power_{key_suffix}",
+            )
+            hours = c2.number_input(
+                "Günlük kullanım (saat)", min_value=0.0, max_value=24.0,
+                value=float(defaults["hours_per_day"]), step=0.5, key=f"hours_{key_suffix}",
+            )
+            if st.button("Eve ekle", icon=":material/add:", type="primary", key="add_button"):
+                try_add(house, name or "", power, hours)
+                if mode == "Elle ekle":
+                    st.session_state.pop("manual_name", None)
+                st.rerun()
+        with preview_col:
+            preview = Device(name.strip() or "Yeni cihaz", power, hours)
+            st.markdown(
+                preview_html(monthly_kwh(preview), monthly_cost(preview, unit_price)),
+                unsafe_allow_html=True,
+            )
 
-# --- 2. Evdeki cihazlar ve özet -------------------------------------------
-st.header("2. Evimdeki cihazlar")
+# --- 3. Senaryolar ----------------------------------------------------------
+with tab_scenario:
+    if not house.devices:
+        st.info("Senaryo denemek için önce evinize cihaz ekleyin ya da örnek evi yükleyin.")
+    else:
+        names = [d.name for d in house.devices]
+        with st.container(key="card-scenario"):
+            st.markdown("#### Şunu değiştirirsem ne olur?")
+            kind = st.segmented_control(
+                "Senaryo türü", ["Kullanım süresini değiştir", "Cihazı değiştir"],
+                default="Kullanım süresini değiştir", key="scenario_kind",
+                label_visibility="collapsed",
+            )
+            controls, result_col = st.columns([2, 3], gap="large")
+            with controls:
+                new_house = None
+                if kind == "Cihazı değiştir":
+                    old_name = st.selectbox("Değiştirilecek cihaz", names, key="sc_rep_old")
+                    new_choice = st.selectbox(
+                        "Yerine (kütüphaneden)", list(library), key="sc_rep_new",
+                    )
+                    keep = st.checkbox("Eski cihazın kullanım süresini koru", value=True,
+                                       key="sc_rep_keep")
+                    item = library[new_choice]
+                    try:
+                        replacement = Device(new_choice, float(item["power_w"]),
+                                             float(item["hours_per_day"]))
+                        new_house = replace_device(house, old_name, replacement, keep_hours=keep)
+                    except ValueError as e:
+                        st.error(str(e))
+                else:
+                    target = st.selectbox("Cihaz", names, key="sc_hours_device")
+                    current_hours = house.get_device(target).hours_per_day
+                    new_hours_value = st.slider(
+                        f"Günlük kullanım (saat) — şu an {current_hours:g}", 0.0, 24.0,
+                        float(current_hours), 0.5, key=f"sc_hours_{target}",
+                    )
+                    new_house = change_hours(house, target, new_hours=new_hours_value)
+            with result_col:
+                if new_house is not None:
+                    result = compare(house, new_house, unit_price)
+                    st.markdown(
+                        result_html(result.kwh_diff, result.cost_diff, result.percent_change),
+                        unsafe_allow_html=True,
+                    )
+                    m1, m2 = st.columns(2)
+                    delta_color = "inverse" if abs(result.kwh_diff) >= 0.05 else "off"
+                    m1.metric("Senaryoda aylık tüketim", f"{result.new_kwh:.1f} kWh",
+                              f"{result.kwh_diff:+.1f} kWh", delta_color=delta_color)
+                    m2.metric("Senaryoda aylık maliyet", f"{result.new_cost:.2f} TL",
+                              f"{result.cost_diff:+.2f} TL", delta_color=delta_color)
 
-if not house.devices:
-    st.info("Henüz cihaz eklemediniz. Yukarıdan kütüphaneden seçerek ya da elle ekleyin.")
-    st.stop()
-
-col1, col2, col3 = st.columns(3)
-col1.metric("Günlük tüketim", f"{house_daily_kwh(house):.2f} kWh")
-col2.metric("Aylık tüketim", f"{house_monthly_kwh(house):.1f} kWh")
-col3.metric("Aylık maliyet", f"{house_monthly_cost(house, unit_price):.2f} TL")
-
-devices_by_name = {d.name: d for d in house.devices}
-rows = [
-    {
-        "Cihaz": r["name"],
-        "Güç (W)": devices_by_name[r["name"]].power_w,
-        "Saat/gün": devices_by_name[r["name"]].hours_per_day,
-        "Günlük (kWh)": round(daily_kwh(devices_by_name[r["name"]]), 2),
-        "Aylık (kWh)": round(r["monthly_kwh"], 1),
-        "Aylık (TL)": round(r["monthly_cost"], 2),
-        "Pay (%)": round(r["share_percent"], 1),
-    }
-    for r in device_breakdown(house, unit_price)
-]
-st.subheader("Cihaz bazlı tüketim dağılımı")
-st.plotly_chart(breakdown_chart(house, unit_price), key="chart_breakdown")
-st.dataframe(rows, hide_index=True)
-
-# --- 3. Cihaz düzenle / sil -----------------------------------------------
-with st.expander("✏️ Cihazı düzenle veya sil"):
-    selected = st.selectbox("Cihaz", list(devices_by_name), key="edit_choice")
-    device = devices_by_name[selected]
-    col1, col2 = st.columns(2)
-    new_power = col1.number_input(
-        "Güç (W)", min_value=0.0, value=float(device.power_w), step=10.0,
-        key=f"edit_power_{selected}",
-    )
-    new_hours = col2.number_input(
-        "Günlük kullanım (saat)", min_value=0.0, max_value=24.0,
-        value=float(device.hours_per_day), step=0.5, key=f"edit_hours_{selected}",
-    )
-    col1, col2 = st.columns(2)
-    if col1.button("Kaydet", key="save_edit"):
-        house.update_device(selected, power_w=new_power, hours_per_day=new_hours)
-        # Alanların yeni değerlerle dolması için eski girişleri temizle
-        st.session_state.pop(f"edit_power_{selected}", None)
-        st.session_state.pop(f"edit_hours_{selected}", None)
-        st.session_state.message = ("success", f"'{selected}' güncellendi.")
-        st.rerun()
-    if col2.button("Sil", key="delete"):
-        house.remove_device(selected)
-        st.session_state.message = ("success", f"'{selected}' silindi.")
-        st.rerun()
-
-# --- 4. Senaryolar --------------------------------------------------------
-st.header("3. Senaryo: Şunu değiştirirsem ne olur?")
-
-
-def show_comparison(current, new, key):
-    """Mevcut / senaryo metrikleri, toplam karşılaştırma ve cihaz bazlı grafik."""
-    result = compare(current, new, unit_price)
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Aylık tüketim", f"{result.new_kwh:.1f} kWh", f"{result.kwh_diff:+.1f} kWh",
-                delta_color="inverse")
-    col2.metric("Aylık maliyet", f"{result.new_cost:.2f} TL", f"{result.cost_diff:+.2f} TL",
-                delta_color="inverse")
-    col3.metric("Değişim", f"%{result.percent_change:+.1f}")
-    fig = go.Figure(go.Bar(
-        x=["Mevcut", "Senaryo"], y=[result.current_cost, result.new_cost],
-        text=[f"{result.current_kwh:.1f} kWh", f"{result.new_kwh:.1f} kWh"],
-        marker_color=[CURRENT_COLOR, "#2e8b57" if result.cost_diff <= 0 else "#c0392b"],
-    ))
-    fig.update_layout(yaxis_title="Aylık maliyet (TL)", height=320, margin=dict(t=30, l=70))
-    left, right = st.columns([1, 2])
-    left.plotly_chart(fig, width="stretch", key=key)
-    right.plotly_chart(scenario_device_chart(current, new), width="stretch", key=f"{key}_devices")
-
-
-tab_hours, tab_replace = st.tabs(["⏱️ Kullanım süresini değiştir", "🔄 Cihazı değiştir"])
-
-with tab_hours:
-    target = st.selectbox("Cihaz", list(devices_by_name), key="sc_hours_device")
-    current_hours = devices_by_name[target].hours_per_day
-    new_hours_value = st.slider(
-        f"Yeni günlük kullanım (saat) — şu an {current_hours:g}", 0.0, 24.0,
-        float(current_hours), 0.5, key=f"sc_hours_{target}",
-    )
-    show_comparison(house, change_hours(house, target, new_hours=new_hours_value), key="chart_hours")
-
-with tab_replace:
-    old_name = st.selectbox("Değiştirilecek cihaz", list(devices_by_name), key="sc_rep_old")
-    new_choice = st.selectbox("Yeni cihaz (kütüphaneden)", list(library), key="sc_rep_new")
-    keep = st.checkbox("Eski cihazın kullanım süresini koru", value=True, key="sc_rep_keep")
-    lib_item = library[new_choice]
-    try:
-        replacement = Device(new_choice, float(lib_item["power_w"]), float(lib_item["hours_per_day"]))
-        new_house = replace_device(house, old_name, replacement, keep_hours=keep)
-        show_comparison(house, new_house, key="chart_replace")
-    except ValueError as e:
-        st.error(str(e))
+        if new_house is not None:
+            with st.container(key="card-scenario-charts"):
+                st.markdown("#### Mevcut durum ve senaryo")
+                left, right = st.columns([1, 2], gap="large")
+                totals = go.Figure(go.Bar(
+                    x=["Mevcut", "Senaryo"], y=[result.current_cost, result.new_cost],
+                    text=[f"{result.current_kwh:.1f} kWh", f"{result.new_kwh:.1f} kWh"],
+                    textposition="outside", textangle=0, cliponaxis=False,
+                    marker_color=[CURRENT_COLOR,
+                                  "#0f7b4f" if result.cost_diff < 0 else RED if result.cost_diff > 0 else CURRENT_COLOR],
+                ))
+                totals.update_layout(yaxis_title="Aylık maliyet (TL)", height=340,
+                                     margin=dict(t=30, l=70, r=10, b=40))
+                left.plotly_chart(transparent(totals), key="chart_totals", config=CHART_CONFIG)
+                right.plotly_chart(transparent(scenario_device_chart(house, new_house)),
+                                   key="chart_devices", config=CHART_CONFIG)
