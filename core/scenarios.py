@@ -70,14 +70,17 @@ def replace_device(house: House, device_name: str, new_device: Device, *,
                    keep_hours: bool = True) -> House:
     """Bir cihazı başka bir cihazla değiştirir (ör. ampul -> LED); yeni ev döndürür.
 
-    keep_hours=True ise eski cihazın kullanım süresi yeni cihaza aktarılır.
+    Yeni cihaz eskisinin odasına konur. keep_hours=True ise eski cihazın kullanım
+    süresi (saat ve haftalık gün) yeni cihaza aktarılır.
     """
     new_house = deepcopy(house)
     old = new_house.get_device(device_name)
     replacement = deepcopy(new_device)
+    replacement.room = old.room  # yeni cihaz eskisinin odasına konur
     if keep_hours:
         replacement.hours_per_day = old.hours_per_day
-        replacement.validate()
+        replacement.days_per_week = old.days_per_week
+    replacement.validate()
     if replacement.name != old.name and any(d.name == replacement.name for d in new_house.devices):
         raise ValueError(f"'{replacement.name}' adlı bir cihaz zaten var.")
     new_house.devices[new_house.devices.index(old)] = replacement

@@ -27,6 +27,7 @@ from core.calculator import (
     monthly_kwh,
 )
 from core.models import Device, House
+from core.storage import Storage
 from core.scenarios import change_hours, compare, replace_device
 from core.suggestions import apply_suggestion, suggest_scenarios
 from ui import (
@@ -49,10 +50,15 @@ from ui import (
 
 LIBRARY_PATH = Path(__file__).parent / "data" / "devices.json"
 CHART_CONFIG = {"displayModeBar": False}  # grafiklerin üstündeki araç çubuğunu gizle
-SAMPLE_DEVICES = [
-    "Klima (inverter olmayan)", "Buzdolabı (eski)", "Akkor ampul", "Televizyon",
-    "Çamaşır makinesi", "Elektrikli fırın", "Modem",
-]
+SAMPLE_DEVICES = {  # örnek ev: cihaz -> oda
+    "Klima (inverter olmayan)": "Salon",
+    "Buzdolabı (eski)": "Mutfak",
+    "Akkor ampul": "Salon",
+    "Televizyon": "Salon",
+    "Çamaşır makinesi": "Banyo",
+    "Elektrikli fırın": "Mutfak",
+    "Modem": "Çalışma odası",
+}
 
 st.set_page_config(page_title="Future Home", page_icon=":material/bolt:", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
@@ -66,11 +72,30 @@ def load_library():
     return {d["name"]: d for d in data["devices"]}
 
 
+@st.cache_resource
+def get_storage():
+    """Veritabanı (data/future_home.db); uygulama boyunca tek nesne."""
+    return Storage()
+
+
+def get_home_id():
+    """Şimdilik tek ev kullanılır; giriş (Issue #27) gelince kullanıcının evi seçilecek."""
+    if "home_id" not in st.session_state:
+        storage = get_storage()
+        st.session_state.home_id = storage.first_home_id() or storage.create_home("Evim")
+    return st.session_state.home_id
+
+
 def get_house():
-    """Ev, her tıklamada sıfırlanmasın diye session_state'te tutulur."""
+    """Ev, oturum başında veritabanından yüklenir ve session_state'te tutulur."""
     if "house" not in st.session_state:
-        st.session_state.house = House()
+        st.session_state.house = get_storage().load_house(get_home_id())
     return st.session_state.house
+
+
+def persist():
+    """Evdeki değişikliği veritabanına yazar; sayfa kapansa da kaybolmaz."""
+    get_storage().save_house(get_home_id(), st.session_state.house)
 
 
 def transparent(fig):
@@ -84,9 +109,9 @@ def notify(kind, text):
     st.session_state.message = (kind, text)
 
 
-def try_add(house, name, power_w, hours_per_day):
+def try_add(house, name, power_w, hours_per_day, days_per_week=7):
     try:
-        house.add_device(Device(name.strip(), power_w, hours_per_day))
+        house.add_device(Device(name.strip(), power_w, hours_per_day, days_per_week=days_per_week))
         notify("success", f"{name.strip()} eve eklendi.")
     except ValueError as e:
         notify("error", str(e))
@@ -94,9 +119,9 @@ def try_add(house, name, power_w, hours_per_day):
 
 def load_sample(house, library):
     house.devices.clear()
-    for name in SAMPLE_DEVICES:
+    for name, room in SAMPLE_DEVICES.items():
         item = library[name]
-        house.add_device(Device(name, float(item["power_w"]), float(item["hours_per_day"])))
+        house.add_device(Device(name, float(item["power_w"]), float(item["hours_per_day"]), room=room))
     notify("success", "Örnek ev yüklendi.")
 
 
@@ -154,6 +179,7 @@ def apply_to_house(new_house, message):
         del st.session_state[key]
     st.session_state.off = {name for name in st.session_state.get("off", set())
                             if any(d.name == name for d in house.devices)}
+    persist()
     notify("success", message)
     st.rerun()
 
@@ -177,13 +203,15 @@ with st.sidebar:
     if st.button("Örnek evi yükle", icon=":material/home:", width="stretch"):
         clear_switches()
         load_sample(house, library)
+        persist()
         st.rerun()
     if st.button("Evi sıfırla", icon=":material/delete:", width="stretch", disabled=not house.devices):
         clear_switches()
         house.devices.clear()
+        persist()
         notify("success", "Ev sıfırlandı.")
         st.rerun()
-    st.caption("Hesaplamalar: günlük kWh = W × saat ÷ 1000, aylık = günlük × 30.")
+    st.caption("Hesaplamalar: günlük kWh = W × saat ÷ 1000 × (haftalık gün ÷ 7), aylık = günlük × 30.")
 
 # --- Üst bant ---------------------------------------------------------------
 if active.devices:
@@ -218,6 +246,7 @@ with tab_home:
             _, mid, _ = st.columns([3, 2, 3])
             if mid.button("Örnek evi yükle", icon=":material/home:", type="primary", width="stretch", key="sample_main"):
                 load_sample(house, library)
+                persist()
                 st.rerun()
     else:
         rows = device_breakdown(house, unit_price)
@@ -251,7 +280,8 @@ with tab_home:
                     with st.container(key=f"row-{i}" + ("-off" if is_off else "")):
                         c_name, c_bar, c_kwh, c_on, c_edit = st.columns(
                             [3.6, 2.6, 1.7, 0.7, 2.1], vertical_alignment="center")
-                        c_name.markdown(row_name_html(device.name, device.power_w, device.hours_per_day, i == 0),
+                        c_name.markdown(row_name_html(device.name, device.power_w, device.hours_per_day, i == 0,
+                                                      device.days_per_week, device.room),
                                         unsafe_allow_html=True)
                         c_bar.markdown(row_bar_html(r["share_percent"], r["monthly_kwh"] / biggest * 100, i == 0),
                                        unsafe_allow_html=True)
@@ -269,15 +299,23 @@ with tab_home:
                                 value=float(device.hours_per_day), step=0.5,
                                 key=f"edit_hours_{device.name}",
                             )
+                            new_days = st.number_input(
+                                "Haftada kaç gün", min_value=0, max_value=7,
+                                value=int(round(device.days_per_week)), step=1,
+                                key=f"edit_days_{device.name}",
+                            )
                             save, delete = st.columns(2)
                             if save.button("Kaydet", type="primary", key=f"save_{device.name}"):
-                                house.update_device(device.name, power_w=new_power, hours_per_day=new_hours)
-                                st.session_state.pop(f"edit_power_{device.name}", None)
-                                st.session_state.pop(f"edit_hours_{device.name}", None)
+                                house.update_device(device.name, power_w=new_power, hours_per_day=new_hours,
+                                                    days_per_week=new_days)
+                                persist()
+                                for field in ("power", "hours", "days"):
+                                    st.session_state.pop(f"edit_{field}_{device.name}", None)
                                 notify("success", f"{device.name} güncellendi.")
                                 st.rerun()
                             if delete.button("Sil", key=f"delete_{device.name}"):
                                 house.remove_device(device.name)
+                                persist()
                                 off.discard(device.name)
                                 notify("success", f"{device.name} silindi.")
                                 st.rerun()
@@ -338,7 +376,7 @@ with tab_add:
                 )
                 defaults = library[choice]
                 key_suffix = choice
-            c1, c2 = st.columns(2)
+            c1, c2, c3 = st.columns(3)
             power = c1.number_input(
                 "Güç (W)", min_value=0.0, value=float(defaults["power_w"]), step=10.0,
                 key=f"power_{key_suffix}",
@@ -347,13 +385,18 @@ with tab_add:
                 "Günlük kullanım (saat)", min_value=0.0, max_value=24.0,
                 value=float(defaults["hours_per_day"]), step=0.5, key=f"hours_{key_suffix}",
             )
+            days = c3.number_input(
+                "Haftada kaç gün", min_value=0, max_value=7, value=7, step=1,
+                key=f"days_{key_suffix}", help="Her gün kullanılmayan cihazlar için (ör. çamaşır makinesi 3).",
+            )
             if st.button("Eve ekle", icon=":material/add:", type="primary", key="add_button"):
-                try_add(house, name or "", power, hours)
+                try_add(house, name or "", power, hours, days)
+                persist()
                 if mode == "Elle ekle":
                     st.session_state.pop("manual_name", None)
                 st.rerun()
         with preview_col:
-            preview = Device(name.strip() or "Yeni cihaz", power, hours)
+            preview = Device(name.strip() or "Yeni cihaz", power, hours, days_per_week=days)
             st.markdown(
                 preview_html(monthly_kwh(preview), monthly_cost(preview, unit_price)),
                 unsafe_allow_html=True,
