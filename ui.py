@@ -25,6 +25,10 @@ _ICON_PATHS = {
     "coffee": "M10 2v2M14 2v2M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1",
     "zap": "M13 2 3 14h9l-1 8 10-12h-9l1-8z",
     "plug": "M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z",
+    "sliders": "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
+    "spark": "M12 3l1.900 5.100L19 10l-5.100 1.900L12 17l-1.900-5.100L5 10l5.100-1.900zM19 17l.8 2.200L22 20l-2.200.8L19 23l-.8-2.200L16 20l2.200-.8z",
+    "users": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.900M16 3.100a4 4 0 0 1 0 7.800",
+    "chart": "M3 3v18h18M7 15l4-4 3 3 6-6",
 }
 
 # Cihaz adında geçen kelimeye göre simge. Sıra önemli: ilk eşleşen kullanılır.
@@ -190,6 +194,22 @@ h4{font-size:1.1rem}
 [class*="st-key-card"] [data-testid="stSlider"] [role="slider"]{background:#fff;border:3px solid var(--ink)}
 [class*="st-key-sug-"]{border-top:1px solid var(--line);padding:8px 4px;border-radius:14px}
 [class*="st-key-sug-0"]{border-top:none}
+[class*="st-key-sug-"] p{margin:0}
+
+/* kenar çubuğu: hesap kartı */
+.fh-acc{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.fh-av{width:40px;height:40px;border-radius:50%;background:var(--lime);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:1.05rem;flex-shrink:0;text-transform:uppercase}
+.fh-acc b{display:block;color:#fff;font-size:1rem;line-height:1.2}
+.fh-acc span{color:#aab3c5;font-size:.84rem}
+.fh-role{display:inline-block;font-style:normal;margin-left:6px;padding:1px 8px;border-radius:999px;background:rgba(255,201,51,.16);color:var(--lime);font-size:.72rem;font-weight:700;vertical-align:1px}
+.fh-side-lab{color:#8e98ad;font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:6px 0 6px}
+.fh-members{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 14px}
+.fh-members span{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:3px 10px 3px 3px;color:#dfe5f1;font-size:.82rem}
+.fh-members i{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;font-style:normal;font-size:.7rem;font-weight:800;text-transform:uppercase}
+[data-testid="stSidebar"] [data-testid="stCode"] pre{background:rgba(255,201,51,.1)!important;border:1px dashed rgba(255,201,51,.45);border-radius:12px}
+[data-testid="stSidebar"] [data-testid="stCode"] pre,[data-testid="stSidebar"] [data-testid="stCode"] pre *{color:var(--lime)!important;font-size:1.15rem;letter-spacing:.22em;font-weight:700}
+
+@media(max-width:700px){.fh-mini{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.fh-mini div{min-width:0;padding:10px 12px}}
 .fh-save{color:var(--green);font-weight:800;font-size:1.05rem;line-height:1.2}
 .fh-save small{display:block;color:var(--muted);font-weight:500;font-size:.8rem}
 </style>"""
@@ -251,12 +271,135 @@ def rank_style(i, total):
     return f"background:rgba(255,255,255,{SEG_ALPHA[min(i - 1, len(SEG_ALPHA) - 1)]})"
 
 
+def account_html(username, home_name, role_name):
+    """Kenar çubuğunun üstündeki kullanıcı kartı."""
+    return (f'<div class="fh-acc"><div class="fh-av">{escape(username[:1])}</div>'
+            f'<div><b>{escape(username)}</b><span>{escape(home_name)}<em class="fh-role">{escape(role_name)}</em>'
+            '</span></div></div>')
+
+
+def members_html(members):
+    """members: [(ad, rol adı)]"""
+    chips = "".join(f'<span><i>{escape(n[:1])}</i>{escape(n)} · {escape(r)}</span>' for n, r in members)
+    return f'<div class="fh-side-lab">Ev halkı</div><div class="fh-members">{chips}</div>'
+
+
+LOGIN_CSS = """
+<style>
+/* giriş ekranı: koyu, hareketli arka plan */
+.stApp{background:#070b14;color:#e6eaf2}
+.stApp::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+ background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+ background-size:56px 56px;-webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 40%,#000 30%,transparent 75%);mask-image:radial-gradient(ellipse 80% 70% at 50% 40%,#000 30%,transparent 75%);
+ animation:fhGrid 24s linear infinite}
+.stApp::after{content:"";position:fixed;inset:-20%;pointer-events:none;z-index:0;filter:blur(60px);opacity:.9;
+ background:radial-gradient(28% 32% at 22% 28%,rgba(255,201,51,.30),transparent 70%),radial-gradient(30% 34% at 78% 72%,rgba(79,70,229,.32),transparent 70%),radial-gradient(22% 26% at 70% 18%,rgba(34,211,238,.18),transparent 70%);
+ animation:fhAurora 22s ease-in-out infinite alternate}
+@keyframes fhGrid{to{background-position:56px 56px,56px 56px}}
+@keyframes fhAurora{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(4%,-3%) rotate(8deg)}100%{transform:translate(-4%,3%) rotate(-6deg)}}
+[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:transparent}
+.block-container{position:relative;z-index:1;max-width:1220px;padding-top:2.5rem;padding-bottom:2rem}
+header[data-testid="stHeader"]{background:transparent}
+
+.st-key-login-hero{background:transparent;padding:8px 8px 0}
+.fh-lh{position:relative}
+.fh-lh>*{animation:fhRise .7s var(--ease) both}
+.fh-lh>*:nth-child(2){animation-delay:.08s}.fh-lh>*:nth-child(3){animation-delay:.16s}
+.fh-lh>*:nth-child(4){animation-delay:.24s}.fh-lh>*:nth-child(5){animation-delay:.32s}.fh-lh>*:nth-child(6){animation-delay:.4s}
+@keyframes fhRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.fh-lh .fh-brand span{color:#fff}
+.fh-lh .fh-brand b{background:var(--lime);color:var(--ink);box-shadow:0 0 0 0 rgba(255,201,51,.5);animation:fhGlow 3s ease-in-out infinite}
+@keyframes fhGlow{50%{box-shadow:0 0 28px 4px rgba(255,201,51,.45)}}
+.fh-eyebrow{display:inline-flex;align-items:center;gap:8px;margin-top:30px;padding:6px 13px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#dfe5f1;font-size:.82rem;font-weight:600;backdrop-filter:blur(6px)}
+.fh-eyebrow i{width:7px;height:7px;border-radius:50%;background:#4ade80;animation:fhPulse 2s infinite}
+@keyframes fhPulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.6)}70%{box-shadow:0 0 0 8px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.fh-lh h1{color:#fff;font-size:clamp(2.1rem,3.6vw,3.2rem);line-height:1.04;letter-spacing:-.045em;font-weight:800;margin:16px 0 14px;padding:0}
+.fh-lh h1 em{font-style:normal;background:linear-gradient(90deg,#ffc933,#fff1b8,#ffc933);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fhShine 5s linear infinite}
+@keyframes fhShine{to{background-position:200% center}}
+.fh-lh p.lead{color:#9ea8bd;font-size:1.05rem;max-width:46ch;margin:0 0 22px}
+.fh-viz{position:relative;display:flex;align-items:flex-end;gap:7px;height:78px;padding:12px 16px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);margin-bottom:16px;overflow:hidden;backdrop-filter:blur(8px)}
+.fh-viz::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);transform:translateX(-100%);animation:fhSweep 4s ease-in-out infinite}
+@keyframes fhSweep{60%,100%{transform:translateX(100%)}}
+.fh-viz span{flex:1;border-radius:6px 6px 3px 3px;background:rgba(255,255,255,.2);transform-origin:bottom;animation:fhBar 2.6s ease-in-out infinite alternate}
+.fh-viz span:nth-child(3n){background:linear-gradient(180deg,#ffe28a,#ffc933);box-shadow:0 0 14px rgba(255,201,51,.35)}
+.fh-viz span:nth-child(odd){animation-duration:3.1s}
+.fh-viz span:nth-child(4n){animation-duration:2.2s}
+@keyframes fhBar{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+.fh-feats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fh-feat{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(8px);transition:background .25s var(--ease),transform .25s var(--ease),border-color .25s var(--ease)}
+.fh-feat:hover{background:rgba(255,255,255,.07);border-color:rgba(255,201,51,.35);transform:translateY(-3px)}
+.fh-feat .ic{width:36px;height:36px;border-radius:11px;background:rgba(255,201,51,.12);color:var(--lime);display:grid;place-items:center;flex-shrink:0}
+.fh-feat b{display:block;font-size:.92rem;color:#fff}
+.fh-feat span{display:block;font-size:.78rem;color:#8c97ad;line-height:1.3}
+
+/* form kartı: dönen ışıklı kenar */
+.st-key-card-login{position:relative;isolation:isolate;padding:34px 34px 28px;border-radius:26px;border:none;background:#fff;
+ box-shadow:0 30px 80px -20px rgba(0,0,0,.6);animation:fhRise .7s .15s var(--ease) both;overflow:visible}
+.st-key-card-login::before{content:"";position:absolute;inset:-1.5px;border-radius:27.5px;z-index:-1;
+ background:conic-gradient(from var(--fh-a),rgba(255,201,51,0) 0deg,#ffc933 60deg,rgba(79,70,229,.9) 140deg,rgba(255,201,51,0) 220deg);animation:fhSpin 6s linear infinite}
+.st-key-card-login::after{content:"";position:absolute;inset:0;border-radius:26px;z-index:-1;background:#fff}
+@property --fh-a{syntax:"<angle>";initial-value:0deg;inherits:false}
+@keyframes fhSpin{to{--fh-a:360deg}}
+.st-key-card-login{color:var(--ink)}
+.fh-form-head h2{font-size:1.75rem;letter-spacing:-.035em;margin:0 0 4px;padding:0;color:var(--ink)}
+.fh-form-head p{color:var(--muted);margin:0 0 18px}
+.st-key-card-login [data-testid="stFormSubmitButton"] button{height:48px;font-weight:700;transition:transform .15s var(--ease),box-shadow .15s var(--ease)}
+.st-key-card-login [data-testid="stFormSubmitButton"] button:hover{transform:translateY(-1px);box-shadow:0 12px 26px -10px rgba(15,23,42,.7)}
+.fh-or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.8rem;margin:8px 0 10px}
+.fh-or::before,.fh-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.st-key-demo_login button{height:46px;border:1.5px dashed #d8b23c;background:#fffaf0;font-weight:700;transition:background .2s var(--ease),transform .15s var(--ease)}
+.st-key-demo_login button:hover{background:#fff3d1;border-color:#c99a14;transform:translateY(-1px)}
+
+/* ev kurma ekranı da aynı koyu sahnede */
+.st-key-card-setup{max-width:480px;margin:6vh auto 0;padding:34px;border-radius:26px;border:none;background:#fff;box-shadow:0 30px 80px -20px rgba(0,0,0,.6);animation:fhRise .6s var(--ease) both}
+.st-key-card-setup,.st-key-card-setup p,.st-key-card-setup h4,.st-key-card-setup .fh-brand span,.st-key-card-login .fh-brand span{color:var(--ink)}
+.st-key-card-setup [data-testid="stMarkdownContainer"] p{color:var(--muted)}
+.st-key-card-setup [data-testid="stFormSubmitButton"] p{color:#fff}
+.st-key-card-setup .stButton p,.st-key-card-setup label p{color:var(--ink)}
+.st-key-card-setup .stButton button{color:var(--ink);border-color:var(--line)}
+
+@media(max-width:900px){.block-container{padding-top:1rem}.fh-viz,.fh-feats,.fh-lh p.lead{display:none}.fh-eyebrow{margin-top:14px}.fh-lh h1{font-size:1.85rem;margin-bottom:4px}.st-key-card-login{padding:24px 20px}}
+@media (prefers-reduced-motion:reduce){.stApp::before,.stApp::after,.fh-lh>*,.fh-lh .fh-brand b,.fh-eyebrow i,.fh-lh h1 em,.fh-viz::after,.fh-viz span,.st-key-card-login,.st-key-card-login::before,.st-key-card-setup{animation:none}}
+</style>
+"""
+
+FEATURES = [
+    ("chart", "Cihaz cihaz fatura", "Aylık tüketimin nereye gittiğini görün."),
+    ("sliders", "Önce deneyin", "Değişikliği yapmadan tasarrufu hesaplayın."),
+    ("spark", "Yapay zekâ yorumu", "Tüketiminiz sade bir dille açıklanır."),
+    ("users", "Ev halkıyla ortak", "Tek kodla aynı evi birlikte yönetin."),
+]
+
+
+def login_hero_html():
+    """Giriş ekranının sol tarafı: tanıtım, hareketli grafik, özellikler."""
+    bars = "".join(f'<span style="height:{h}%;animation-delay:-{d}s"></span>'
+                   for h, d in [(55, .2), (80, 1.1), (100, .6), (45, 1.6), (70, .9), (95, .3), (60, 1.3),
+                                (85, .5), (40, 1.8), (75, .1), (100, 1.2), (50, .7), (65, 1.5), (90, .4)])
+    feats = "".join(f'<div class="fh-feat"><div class="ic">{svg_icon(k, 18)}</div><div><b>{t}</b>'
+                    f'<span>{d}</span></div></div>' for k, t, d in FEATURES)
+    return (f'<div class="fh-lh">{brand_html()}'
+            '<div class="fh-eyebrow"><i></i>Evinizin dijital ikizi</div>'
+            '<h1>Faturanız nereye gidiyor?<br><em>Görün, deneyin, tasarruf edin.</em></h1>'
+            '<p class="lead">Cihazlarınızı ekleyin; Future Home aylık tüketimi hesaplar, '
+            'değişiklikleri önceden dener ve sonuçları yapay zekâyla yorumlar.</p>'
+            f'<div class="fh-viz" aria-hidden="true">{bars}</div><div class="fh-feats">{feats}</div></div>')
+
+
+def form_head_html(title, text):
+    return f'<div class="fh-form-head"><h2>{escape(title)}</h2><p>{escape(text)}</p></div>'
+
+
+def brand_html():
+    return f'<div class="fh-brand"><b>{svg_icon("zap", 20)}</b><span>Future Home</span></div>'
+
+
 def hero_html(bill, kwh, daily, count, shares, say):
     """Üst bant: marka, fatura, özet kutuları, tüketim şeridi.
 
     shares: [(ad, pay %)] büyükten küçüğe. say: tek cümlelik açıklama (HTML kabul eder).
     """
-    brand = f'<div class="fh-brand"><b>{svg_icon("zap", 20)}</b><span>Future Home</span></div>'
+    brand = brand_html()
     mini = "".join(f"<div><b>{v}</b><span>{l}</span></div>" for v, l in
                    [(kwh, "kWh / ay"), (daily, "kWh / gün"), (count, "cihaz")])
     strip = legend = ""
