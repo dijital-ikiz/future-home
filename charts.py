@@ -56,7 +56,8 @@ def breakdown_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE) -> go.
         height=max(250, 35 * len(rows) + 80),
         margin=dict(t=10, l=10, r=70, b=40),
         showlegend=False,
-        yaxis=dict(showgrid=False),
+        yaxis=dict(showgrid=False, automargin=True),
+        xaxis=dict(tickangle=0, nticks=6),
     )
     return style(fig)
 

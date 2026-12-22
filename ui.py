@@ -188,6 +188,10 @@ h4{font-size:1.1rem}
 [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked)>div:first-child{background:var(--lime)!important}
 [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked)>div:first-child>div{background:#fff!important}
 [class*="st-key-card"] [data-testid="stSlider"] [role="slider"]{background:#fff;border:3px solid var(--ink)}
+[class*="st-key-sug-"]{border-top:1px solid var(--line);padding:8px 4px;border-radius:14px}
+[class*="st-key-sug-0"]{border-top:none}
+.fh-save{color:var(--green);font-weight:800;font-size:1.05rem;line-height:1.2}
+.fh-save small{display:block;color:var(--muted);font-weight:500;font-size:.8rem}
 </style>"""
 
 
@@ -313,3 +317,9 @@ def result_html(kwh_diff, cost_diff, percent_change):
                 f'<div class="detail">Tüketiminiz ayda {-kwh_diff:.1f} kWh (%{-percent_change:.1f}) azalır.</div></div>')
     return (f'<div class="fh-result bad"><div class="headline">{_D % "m18 15-6-6-6 6"}Faturanız ayda {cost_diff:.2f} TL artar</div>'
             f'<div class="detail">Tüketiminiz ayda {kwh_diff:.1f} kWh (%{percent_change:.1f}) artar.</div></div>')
+
+
+def suggestion_saving_html(cost_saving, kwh_saving, percent_saving):
+    """Önerinin aylık tasarrufu (sayılar core/ katmanında hesaplanır)."""
+    return (f'<div class="fh-save">−{cost_saving:.2f} TL/ay'
+            f'<small>−{kwh_saving:.1f} kWh · %{percent_saving:.0f} daha az</small></div>')
