@@ -9,6 +9,13 @@ from pathlib import Path
 import plotly.graph_objects as go
 import streamlit as st
 
+from ai.advisor import (
+    AdvisorError,
+    build_scenario_prompt,
+    build_summary_prompt,
+    explain_house,
+    explain_scenario,
+)
 from charts import CURRENT_COLOR, RED, style, breakdown_chart, scenario_device_chart
 from core.calculator import (
     DEFAULT_UNIT_PRICE,
@@ -105,6 +112,20 @@ def set_on(name):
         off.discard(name)
     else:
         off.add(name)
+
+
+def ai_comment(label, key, signature, ask):
+    """Butona basılınca yapay zekâ yorumu alır; girdiler değişince eski yorum gösterilmez."""
+    if st.button(label, key=key, icon=":material/auto_awesome:"):
+        try:
+            with st.spinner("Yapay zekâ yorumluyor..."):
+                st.session_state[f"{key}_result"] = (signature, ask())
+        except AdvisorError as e:
+            st.session_state.pop(f"{key}_result", None)
+            st.error(str(e))
+    saved = st.session_state.get(f"{key}_result")
+    if saved and saved[0] == signature:
+        st.markdown(saved[1])
 
 
 house = get_house()
@@ -231,6 +252,12 @@ with tab_home:
                                 notify("success", f"{device.name} silindi.")
                                 st.rerun()
 
+            if active.devices:  # kapalı cihazlar üst banttaki gibi hesaba katılmaz
+                ai_comment(
+                    "Tüketimimi yorumla", "ai_house", build_summary_prompt(active, unit_price),
+                    lambda: explain_house(active, unit_price),
+                )
+
         with side_col:
             with st.container(key="card-quick"):
                 st.markdown("#### Hızlı senaryo")
@@ -328,6 +355,7 @@ with tab_scenario:
                         replacement = Device(new_choice, float(item["power_w"]),
                                              float(item["hours_per_day"]))
                         new_house = replace_device(house, old_name, replacement, keep_hours=keep)
+                        description = f"{old_name} yerine {new_choice}"
                     except ValueError as e:
                         st.error(str(e))
                 else:
@@ -338,6 +366,8 @@ with tab_scenario:
                         float(current_hours), 0.5, key=f"sc_hours_{target}",
                     )
                     new_house = change_hours(house, target, new_hours=new_hours_value)
+                    description = (f"{target}: günlük kullanım {current_hours:g} saatten "
+                                   f"{new_hours_value:g} saate")
             with result_col:
                 if new_house is not None:
                     result = compare(house, new_house, unit_price)
@@ -351,6 +381,11 @@ with tab_scenario:
                               f"{result.kwh_diff:+.1f} kWh", delta_color=delta_color)
                     m2.metric("Senaryoda aylık maliyet", f"{result.new_cost:.2f} TL",
                               f"{result.cost_diff:+.2f} TL", delta_color=delta_color)
+                    ai_comment(
+                        "Senaryoyu yorumla", "ai_scenario",
+                        build_scenario_prompt(description, result),
+                        lambda: explain_scenario(description, result),
+                    )
 
         if new_house is not None:
             with st.container(key="card-scenario-charts"):
