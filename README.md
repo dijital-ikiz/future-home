@@ -98,6 +98,24 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+### 🤖 Yapay zekâ yorumu (Gemini)
+
+Yorum butonları için herkes **kendi ücretsiz anahtarını** kullanır.
+
+1. https://aistudio.google.com/apikey adresinden bir anahtar alın.
+2. Proje klasöründe `.streamlit/secrets.toml` dosyasını oluşturup şu satırı yazın:
+
+   ```toml
+   GEMINI_API_KEY = "anahtarınız"
+   ```
+
+3. Uygulamayı yeniden başlatın: `python -m streamlit run app.py`
+4. "Örnek evi yükle"ye, ardından "Tüketimimi yorumla"ya basın.
+
+- Anahtarı koda, commit'e, PR yorumuna veya grup sohbetine yazmayın. `secrets.toml` git'e girmez.
+- Ücretsiz katmanda Google, gönderilen içeriği ürünlerini geliştirmek için kullanabilir; kişisel bilgi yazmayın.
+- Model yoğunsa hata alabilirsiniz; birkaç dakika sonra tekrar deneyin.
+
 ## 🌿 Çalışma Düzeni
 
 - `main` dalı her zaman çalışır durumda tutulur.
