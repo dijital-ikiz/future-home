@@ -13,8 +13,8 @@ from ai.advisor import (
     AdvisorError,
     build_scenario_prompt,
     build_summary_prompt,
-    explain_house,
-    explain_scenario,
+    stream_house,
+    stream_scenario,
 )
 from charts import CURRENT_COLOR, RED, style, breakdown_chart, scenario_device_chart
 from core.calculator import (
@@ -28,6 +28,7 @@ from core.calculator import (
 )
 from core.models import Device, House
 from core.scenarios import change_hours, compare, replace_device
+from core.suggestions import apply_suggestion, suggest_scenarios
 from ui import (
     CATS,
     CSS,
@@ -41,6 +42,7 @@ from ui import (
     result_html,
     row_bar_html,
     row_name_html,
+    suggestion_saving_html,
     tip_html,
     val_html,
 )
@@ -114,18 +116,46 @@ def set_on(name):
         off.add(name)
 
 
-def ai_comment(label, key, signature, ask):
-    """Butona basılınca yapay zekâ yorumu alır; girdiler değişince eski yorum gösterilmez."""
+@st.cache_resource
+def ai_cache():
+    """Alınan yorumlar {istek metni: yorum} olarak saklanır; aynı soru tekrar sorulmaz.
+
+    Sayfa yenilense de uygulama açık kaldığı sürece geçerlidir.
+    """
+    return {}
+
+
+def ai_comment(label, key, signature, stream):
+    """Butona basılınca yapay zekâ yorumunu ekrana akıtır; girdiler değişince eski yorum gösterilmez."""
+    cache = ai_cache()
     if st.button(label, key=key, icon=":material/auto_awesome:"):
-        try:
-            with st.spinner("Yapay zekâ yorumluyor..."):
-                st.session_state[f"{key}_result"] = (signature, ask())
-        except AdvisorError as e:
+        if signature in cache:  # aynı istek daha önce yanıtlandı: beklemeden göster
+            st.session_state[f"{key}_result"] = (signature, cache[signature])
+        else:
             st.session_state.pop(f"{key}_result", None)
-            st.error(str(e))
+            try:
+                with st.spinner("Yapay zekâ yorumluyor..."):
+                    text = st.write_stream(stream())
+                cache[signature] = text
+                st.session_state[f"{key}_result"] = (signature, text)
+                return  # metin zaten ekrana yazıldı
+            except AdvisorError as e:
+                st.error(str(e))
     saved = st.session_state.get(f"{key}_result")
     if saved and saved[0] == signature:
         st.markdown(saved[1])
+
+
+def apply_to_house(new_house, message):
+    """Senaryoyu eve uygular; eski cihaz adlarına bağlı seçimleri sıfırlar."""
+    house.devices[:] = new_house.devices
+    prefixes = ("sc_", "quick_", "edit_")
+    for key in [k for k in st.session_state if str(k).startswith(prefixes)]:
+        del st.session_state[key]
+    st.session_state.off = {name for name in st.session_state.get("off", set())
+                            if any(d.name == name for d in house.devices)}
+    notify("success", message)
+    st.rerun()
 
 
 house = get_house()
@@ -255,7 +285,7 @@ with tab_home:
             if active.devices:  # kapalı cihazlar üst banttaki gibi hesaba katılmaz
                 ai_comment(
                     "Tüketimimi yorumla", "ai_house", build_summary_prompt(active, unit_price),
-                    lambda: explain_house(active, unit_price),
+                    lambda: stream_house(active, unit_price),
                 )
 
         with side_col:
@@ -275,11 +305,13 @@ with tab_home:
                                 unsafe_allow_html=True)
                 else:
                     st.info("Önce listeden en az bir cihazı açın.")
+
+        # Grafik tam genişlikte: dar yan sütunda cihaz adları kesiliyordu.
+        if active.devices:
             with st.container(key="card-breakdown"):
                 st.markdown("#### Cihaza göre tüketim")
-                if active.devices:
-                    st.plotly_chart(transparent(breakdown_chart(active, unit_price)), key="chart_breakdown",
-                                    config=CHART_CONFIG)
+                st.plotly_chart(transparent(breakdown_chart(active, unit_price)), key="chart_breakdown",
+                                config=CHART_CONFIG)
 
 # --- 2. Cihaz ekle ----------------------------------------------------------
 with tab_add:
@@ -333,6 +365,22 @@ with tab_scenario:
         st.info("Senaryo denemek için önce evinize cihaz ekleyin ya da örnek evi yükleyin.")
     else:
         names = [d.name for d in house.devices]
+        suggestions = suggest_scenarios(house, library, unit_price)
+        if suggestions:
+            with st.container(key="card-suggest"):
+                st.markdown("#### Önerilen senaryolar")
+                st.caption("En çok tasarruf sağlayan değişiklikler. Tek tıkla evinize uygulayabilirsiniz.")
+                for i, sug in enumerate(suggestions):
+                    c = sug.comparison
+                    with st.container(key=f"sug-{i}"):
+                        text_col, save_col, btn_col = st.columns([3.2, 2, 1.6], vertical_alignment="center")
+                        text_col.markdown(f"**{sug.title}**")
+                        save_col.markdown(suggestion_saving_html(-c.cost_diff, -c.kwh_diff, -c.percent_change),
+                                          unsafe_allow_html=True)
+                        if btn_col.button("Uygula", key=f"apply_sug_{i}", icon=":material/bolt:",
+                                          width="stretch"):
+                            apply_to_house(apply_suggestion(house, sug),
+                                           f"Öneri uygulandı: {sug.title}. Aylık {-c.cost_diff:.2f} TL tasarruf.")
         with st.container(key="card-scenario"):
             st.markdown("#### Şunu değiştirirsem ne olur?")
             kind = st.segmented_control(
@@ -345,8 +393,11 @@ with tab_scenario:
                 new_house = None
                 if kind == "Cihazı değiştir":
                     old_name = st.selectbox("Değiştirilecek cihaz", names, key="sc_rep_old")
+                    options = list(library)
+                    # Varsayılan seçim evde olmayan ilk cihaz olsun; yoksa "zaten var" hatası çıkar.
+                    first_free = next((i for i, n in enumerate(options) if n not in names), 0)
                     new_choice = st.selectbox(
-                        "Yerine (kütüphaneden)", list(library), key="sc_rep_new",
+                        "Yerine (kütüphaneden)", options, index=first_free, key="sc_rep_new",
                     )
                     keep = st.checkbox("Eski cihazın kullanım süresini koru", value=True,
                                        key="sc_rep_keep")
@@ -384,8 +435,13 @@ with tab_scenario:
                     ai_comment(
                         "Senaryoyu yorumla", "ai_scenario",
                         build_scenario_prompt(description, result),
-                        lambda: explain_scenario(description, result),
+                        lambda: stream_scenario(description, result),
                     )
+                    if abs(result.kwh_diff) >= 0.05 and st.button(
+                        "Bu senaryoyu eve uygula", icon=":material/check:", type="primary",
+                        key="apply_custom",
+                    ):
+                        apply_to_house(new_house, f"Senaryo uygulandı: {description}.")
 
         if new_house is not None:
             with st.container(key="card-scenario-charts"):
