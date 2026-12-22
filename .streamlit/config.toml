@@ -7,7 +7,8 @@ textColor = "#0f172a"
 borderColor = "#e4e7ee"
 baseRadius = "0.75rem"
 showSidebarBorder = false
-font = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap, sans-serif"
+font = "Geist:https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap, sans-serif"
+codeFont = "Geist Mono:https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;700&display=swap, monospace"
 
 [theme.sidebar]
 backgroundColor = "#0f172a"

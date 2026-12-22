@@ -9,6 +9,7 @@ from pathlib import Path
 import plotly.graph_objects as go
 import streamlit as st
 
+from account import account_sidebar, require_account
 from ai.advisor import (
     AdvisorError,
     build_scenario_prompt,
@@ -27,6 +28,7 @@ from core.calculator import (
     monthly_kwh,
 )
 from core.models import Device, House
+from core.demo import ensure_demo
 from core.storage import Storage
 from core.scenarios import change_hours, compare, replace_device
 from core.suggestions import apply_suggestion, suggest_scenarios
@@ -72,24 +74,35 @@ def load_library():
     return {d["name"]: d for d in data["devices"]}
 
 
+def sample_house(library):
+    """Örnek ev: SAMPLE_DEVICES'taki cihazlar kütüphanedeki değerleriyle."""
+    house = House()
+    for name, room in SAMPLE_DEVICES.items():
+        item = library[name]
+        house.add_device(Device(name, float(item["power_w"]), float(item["hours_per_day"]), room=room))
+    return house
+
+
 @st.cache_resource
 def get_storage():
-    """Veritabanı (data/future_home.db); uygulama boyunca tek nesne."""
-    return Storage()
+    """Veritabanı (data/future_home.db); uygulama boyunca tek nesne. Demo hesapları yoksa oluşturulur."""
+    storage = Storage()
+    ensure_demo(storage, sample_house(load_library()))
+    return storage
 
 
 def get_home_id():
-    """Şimdilik tek ev kullanılır; giriş (Issue #27) gelince kullanıcının evi seçilecek."""
-    if "home_id" not in st.session_state:
-        storage = get_storage()
-        st.session_state.home_id = storage.first_home_id() or storage.create_home("Evim")
+    """Giriş yapan kullanıcının seçili evi (account.require_account belirler)."""
     return st.session_state.home_id
 
 
 def get_house():
-    """Ev, oturum başında veritabanından yüklenir ve session_state'te tutulur."""
-    if "house" not in st.session_state:
-        st.session_state.house = get_storage().load_house(get_home_id())
+    """Ev her çalıştırmada veritabanından okunur.
+
+    Aynı evi kullanan başka biri cihaz eklediyse burada görünür; değişiklik de bu güncel
+    kopyanın üzerine yapılıp hemen kaydedildiği için onun eklediği silinmez.
+    """
+    st.session_state.house = get_storage().load_house(get_home_id())
     return st.session_state.house
 
 
@@ -118,10 +131,7 @@ def try_add(house, name, power_w, hours_per_day, days_per_week=7):
 
 
 def load_sample(house, library):
-    house.devices.clear()
-    for name, room in SAMPLE_DEVICES.items():
-        item = library[name]
-        house.add_device(Device(name, float(item["power_w"]), float(item["hours_per_day"]), room=room))
+    house.devices[:] = sample_house(library).devices
     notify("success", "Örnek ev yüklendi.")
 
 
@@ -184,6 +194,7 @@ def apply_to_house(new_house, message):
     st.rerun()
 
 
+user, homes = require_account(get_storage())
 house = get_house()
 library = load_library()
 off = st.session_state.setdefault("off", set())
@@ -194,6 +205,8 @@ for _d in house.devices:
 
 # --- Kenar çubuğu ----------------------------------------------------------
 with st.sidebar:
+    account_sidebar(get_storage(), user, homes)
+    st.divider()
     st.subheader("Ayarlar")
     unit_price = st.number_input(
         "Elektrik birim fiyatı (TL/kWh)", min_value=0.0, value=DEFAULT_UNIT_PRICE,
