@@ -129,6 +129,19 @@ class Storage:
             if not conn.execute("SELECT 1 FROM homes WHERE invite_code = ?", (code,)).fetchone():
                 return code
 
+    # --- Kullanıcılar (core/auth.py kullanır) ------------------------------
+    def create_user(self, username: str, password_hash: str, salt: str) -> int:
+        """Kullanıcı ekler; ad alınmışsa sqlite3.IntegrityError verir."""
+        with self._connect() as conn:
+            return conn.execute("INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)",
+                                (username, password_hash, salt)).lastrowid
+
+    def find_user(self, username: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT id, username, password_hash, salt FROM users WHERE username = ?",
+                               (username,)).fetchone()
+        return dict(row) if row else None
+
     # --- Üyelik (Issue #27 bunları kullanır) -------------------------------
     def add_member(self, home_id: int, user_id: int, role: str = "member") -> None:
         if role not in ROLES:
