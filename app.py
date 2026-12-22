@@ -9,6 +9,13 @@ from pathlib import Path
 import plotly.graph_objects as go
 import streamlit as st
 
+from ai.advisor import (
+    AdvisorError,
+    build_scenario_prompt,
+    build_summary_prompt,
+    explain_house,
+    explain_scenario,
+)
 from core.calculator import (
     DEFAULT_UNIT_PRICE,
     daily_kwh,
@@ -46,6 +53,20 @@ def try_add(house, name, power_w, hours_per_day):
         st.session_state.message = ("success", f"'{name.strip()}' eklendi.")
     except ValueError as e:
         st.session_state.message = ("error", str(e))
+
+
+def ai_comment(label, key, signature, ask):
+    """Butona basılınca yapay zekâ yorumu alır; girdiler değişince eski yorum gösterilmez."""
+    if st.button(label, key=key):
+        try:
+            with st.spinner("Yapay zekâ yorumluyor..."):
+                st.session_state[f"{key}_result"] = (signature, ask())
+        except AdvisorError as e:
+            st.session_state.pop(f"{key}_result", None)
+            st.error(str(e))
+    saved = st.session_state.get(f"{key}_result")
+    if saved and saved[0] == signature:
+        st.markdown(saved[1])
 
 
 house = get_house()
@@ -134,6 +155,10 @@ rows = [
     for r in device_breakdown(house, unit_price)
 ]
 st.dataframe(rows, hide_index=True)
+ai_comment(
+    "🤖 Tüketimimi yorumla", "ai_house", build_summary_prompt(house, unit_price),
+    lambda: explain_house(house, unit_price),
+)
 
 # --- 3. Cihaz düzenle / sil -----------------------------------------------
 with st.expander("✏️ Cihazı düzenle veya sil"):
@@ -191,7 +216,13 @@ with tab_hours:
         f"Yeni günlük kullanım (saat) — şu an {current_hours:g}", 0.0, 24.0,
         float(current_hours), 0.5, key=f"sc_hours_{target}",
     )
-    show_comparison(compare(house, change_hours(house, target, new_hours=new_hours_value), unit_price), key="chart_hours")
+    result = compare(house, change_hours(house, target, new_hours=new_hours_value), unit_price)
+    show_comparison(result, key="chart_hours")
+    description = f"{target}: günlük kullanım {current_hours:g} saatten {new_hours_value:g} saate"
+    ai_comment(
+        "🤖 Senaryoyu yorumla", "ai_hours", build_scenario_prompt(description, result),
+        lambda: explain_scenario(description, result),
+    )
 
 with tab_replace:
     old_name = st.selectbox("Değiştirilecek cihaz", list(devices_by_name), key="sc_rep_old")
@@ -201,6 +232,12 @@ with tab_replace:
     try:
         replacement = Device(new_choice, float(lib_item["power_w"]), float(lib_item["hours_per_day"]))
         new_house = replace_device(house, old_name, replacement, keep_hours=keep)
-        show_comparison(compare(house, new_house, unit_price), key="chart_replace")
+        result = compare(house, new_house, unit_price)
+        show_comparison(result, key="chart_replace")
+        description = f"{old_name} yerine {new_choice}"
+        ai_comment(
+            "🤖 Senaryoyu yorumla", "ai_replace", build_scenario_prompt(description, result),
+            lambda: explain_scenario(description, result),
+        )
     except ValueError as e:
         st.error(str(e))
