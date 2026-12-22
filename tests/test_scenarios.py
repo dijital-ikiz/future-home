@@ -51,3 +51,10 @@ def test_unknown_device_and_empty_house():
     with pytest.raises(KeyError):
         change_hours(House(), "Klima", delta_hours=-1)
     assert compare(House(), House()).percent_change == 0
+
+
+def test_comparison_to_dict(house):
+    d = compare(house, change_hours(house, "Klima", new_hours=0), unit_price=2).to_dict()
+    assert d["new_kwh"] == pytest.approx(9)
+    assert d["kwh_diff"] == pytest.approx(-120)
+    assert d["cost_diff"] == pytest.approx(-240)
