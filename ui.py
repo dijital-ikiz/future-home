@@ -278,10 +278,12 @@ def tip_html(title, text):
             f'<div><b>{escape(title)}</b><span>{escape(text)}</span></div></div>')
 
 
-def row_name_html(name, power_w, hours, top=False):
+def row_name_html(name, power_w, hours, top=False, days=7, room=None):
+    days_text = f" · haftada {days:g} gün" if days < 7 else ""
+    room_text = f" · {escape(room)}" if room else ""
     return (f'<div class="fh-who {"top" if top else ""}"><div class="fh-icon">{device_icon(name)}</div>'
             f'<div><div class="fh-name">{escape(name)}</div>'
-            f'<div class="fh-meta">{power_w:g} W · {hours:g} saat/gün</div></div></div>')
+            f'<div class="fh-meta">{power_w:g} W · {hours:g} saat/gün{days_text}{room_text}</div></div></div>')
 
 
 def row_bar_html(share, rel, top=False):

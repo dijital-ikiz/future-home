@@ -6,9 +6,15 @@ DAYS_PER_MONTH = 30
 DEFAULT_UNIT_PRICE = 2.5  # TL/kWh (varsayılan; kullanıcı değiştirebilir)
 
 
+DAYS_PER_WEEK = 7
+
+
 def daily_kwh(device: Device) -> float:
-    """Günlük tüketim (kWh) = Güç (W) x Günlük kullanım (saat) / 1000"""
-    return device.power_w * device.hours_per_day / 1000
+    """Ortalama günlük tüketim (kWh) = Güç (W) x Günlük kullanım (saat) / 1000 x (Haftalık gün / 7)
+
+    Her gün kullanılan cihazlarda (days_per_week = 7) son çarpan 1'dir.
+    """
+    return device.power_w * device.hours_per_day / 1000 * device.days_per_week / DAYS_PER_WEEK
 
 
 def monthly_kwh(device: Device) -> float:

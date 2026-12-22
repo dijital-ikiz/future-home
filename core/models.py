@@ -4,14 +4,17 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+DEFAULT_ROOM = "Diğer"
 
 @dataclass
 class Device:
     """Evdeki bir elektrikli cihaz."""
 
     name: str
-    power_w: float        # güç, watt (W)
-    hours_per_day: float  # günlük ortalama kullanım, saat
+    power_w: float              # güç, watt (W)
+    hours_per_day: float        # kullanıldığı günlerde günlük kullanım, saat
+    room: str = DEFAULT_ROOM    # bulunduğu oda
+    days_per_week: float = 7    # haftada kaç gün kullanıldığı (ör. çamaşır makinesi 3)
 
     def __post_init__(self):
         self.validate()
@@ -24,6 +27,9 @@ class Device:
             raise ValueError(f"{self.name}: güç negatif olamaz.")
         if not 0 <= self.hours_per_day <= 24:
             raise ValueError(f"{self.name}: günlük kullanım 0-24 saat arasında olmalı.")
+        if not 0 <= self.days_per_week <= 7:
+            raise ValueError(f"{self.name}: haftalık kullanım 0-7 gün arasında olmalı.")
+        self.room = str(self.room).strip() or DEFAULT_ROOM
 
 
 @dataclass
