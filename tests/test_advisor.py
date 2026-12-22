@@ -1,4 +1,3 @@
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -10,17 +9,15 @@ from core.scenarios import Comparison
 
 
 class FakeClient:
-    def __init__(self, text="yorum", error=None, stop_reason="end_turn"):
-        self._stop_reason = stop_reason
-        self.prompts, self._text, self._error = [], text, error
-        self.messages = self
+    def __init__(self, text="yorum", error=None, status="completed"):
+        self.prompts, self._text, self._error, self._status = [], text, error, status
+        self.interactions = self
 
     def create(self, **kw):
         if self._error:
             raise self._error
-        self.prompts.append(kw["messages"][0]["content"])
-        block = type("B", (), {"type": "text", "text": self._text})()
-        return SimpleNamespace(content=[block], stop_reason=self._stop_reason)
+        self.prompts.append(kw["input"])
+        return SimpleNamespace(output_text=self._text, status=self._status)
 
 
 def house():
@@ -42,7 +39,7 @@ def test_scenario_prompt():
 
 def test_missing_api_key(monkeypatch):
     monkeypatch.delenv(advisor.API_KEY_ENV, raising=False)
-    with pytest.raises(AdvisorError, match="ANTHROPIC_API_KEY"):
+    with pytest.raises(AdvisorError, match="GEMINI_API_KEY"):
         explain_house(house())
 
 
@@ -58,13 +55,13 @@ def test_empty_house_and_empty_reply():
         explain_house(house(), client=FakeClient(text=""))
 
 
-@pytest.mark.parametrize("stop_reason, message", [("max_tokens", "yarım"), ("refusal", "reddetti")])
-def test_incomplete_reply_is_not_returned(stop_reason, message):
+@pytest.mark.parametrize("status, message", [("incomplete", "yarım"), ("failed", "tamamlayamadı")])
+def test_incomplete_reply_is_not_returned(status, message):
     with pytest.raises(AdvisorError, match=message):
-        explain_house(house(), client=FakeClient(stop_reason=stop_reason))
+        explain_house(house(), client=FakeClient(status=status))
 
 
-def test_client_has_timeout(monkeypatch):
-    fake = SimpleNamespace(Anthropic=lambda **kw: kw)
-    monkeypatch.setitem(sys.modules, "anthropic", fake)
-    assert advisor._get_client("k") == {"api_key": "k", "timeout": advisor.TIMEOUT_SECONDS}
+def test_client_has_timeout():
+    pytest.importorskip("google.genai")
+    client = advisor._get_client("k")
+    assert client._api_client._http_options.timeout == advisor.TIMEOUT_SECONDS * 1000

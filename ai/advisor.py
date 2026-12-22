@@ -11,11 +11,11 @@ from core.calculator import DEFAULT_UNIT_PRICE, device_breakdown, house_monthly_
 from core.models import House
 from core.scenarios import Comparison
 
-API_KEY_ENV = "ANTHROPIC_API_KEY"
-DEFAULT_MODEL = "claude-sonnet-5-6"
+API_KEY_ENV = "GEMINI_API_KEY"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"  # ücretsiz katmanda kullanılabilir
 # Sınır, modelin düşünme token'larını da kapsar; bu yüzden geniş tutulur.
 MAX_TOKENS = 4000
-TIMEOUT_SECONDS = 60.0
+TIMEOUT_SECONDS = 60
 
 SYSTEM_PROMPT = (
     "Sen bir ev enerji danışmanısın. Sana verilen sayılar önceden hesaplanmıştır; "
@@ -36,31 +36,34 @@ def _get_client(api_key: str | None = None):
             "Anahtarı ayarlayıp uygulamayı yeniden başlatın."
         )
     try:
-        import anthropic
+        from google import genai
+        from google.genai import types
     except ImportError as exc:
-        raise AdvisorError("'anthropic' paketi kurulu değil (pip install anthropic).") from exc
-    return anthropic.Anthropic(api_key=key, timeout=TIMEOUT_SECONDS)
+        raise AdvisorError("'google-genai' paketi kurulu değil (pip install google-genai).") from exc
+    options = types.HttpOptions(timeout=TIMEOUT_SECONDS * 1000)  # milisaniye
+    return genai.Client(api_key=key, http_options=options)
 
 
 def _ask(prompt: str, *, client=None, model: str = DEFAULT_MODEL) -> str:
     """LLM'e tek bir istek gönderir; her hatayı AdvisorError'a çevirir."""
     client = client or _get_client()
     try:
-        response = client.messages.create(
+        response = client.interactions.create(
             model=model,
-            max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": prompt}],
+            system_instruction=SYSTEM_PROMPT,
+            input=prompt,
+            generation_config={"max_output_tokens": MAX_TOKENS, "thinking_level": "low"},
+            store=False,  # yanıtlar sunucuda saklanmasın
         )
     except AdvisorError:
         raise
     except Exception as exc:  # ağ, kimlik doğrulama, kota vb.
         raise AdvisorError(f"Yapay zekâ servisine ulaşılamadı: {type(exc).__name__}") from exc
-    if response.stop_reason == "max_tokens":
-        raise AdvisorError("Yapay zekâ yanıtı uzunluk sınırında yarım kaldı; lütfen tekrar deneyin.")
-    if response.stop_reason == "refusal":
-        raise AdvisorError("Yapay zekâ bu isteği yanıtlamayı reddetti.")
-    text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text").strip()
+    if response.status == "incomplete":
+        raise AdvisorError("Yapay zekâ yanıtı yarım kaldı; lütfen tekrar deneyin.")
+    if response.status != "completed":
+        raise AdvisorError("Yapay zekâ bu isteği tamamlayamadı.")
+    text = (response.output_text or "").strip()
     if not text:
         raise AdvisorError("Yapay zekâdan boş yanıt geldi.")
     return text
