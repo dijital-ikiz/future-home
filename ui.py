@@ -679,7 +679,7 @@ DARK_CSS = """
  --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 30px rgba(0,0,0,.35)}
 .stApp{background:radial-gradient(1000px 520px at 95% -10%,rgba(255,201,51,.08),transparent 60%),radial-gradient(800px 500px at -10% 110%,rgba(79,70,229,.10),transparent 60%),var(--canvas)!important}
 [data-testid="stMain"] h1,[data-testid="stMain"] h2,[data-testid="stMain"] h3,[data-testid="stMain"] h4,
-[data-testid="stMain"] [data-testid="stMarkdownContainer"] p,[data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] p,[data-testid="stMain"] [data-testid="stMarkdownContainer"] li,[data-testid="stMain"] [data-testid="stWidgetLabel"] p,
 [data-testid="stMain"] label,.fh-name,.fh-room-name,.fh-val,.fh-qrow b,.fh-dial .mid b,.fh-room-val b,.fh-brand span,.fh-pf-name,.fh-rows-head h4{color:#eef1f7}
 [data-testid="stMain"] [data-testid="stCaptionContainer"],[data-testid="stMain"] [data-testid="stCaptionContainer"] p{color:var(--muted)!important}
 .fh-brand b{background:var(--lime);color:var(--ink)}
@@ -744,7 +744,10 @@ DARK_CSS = """
 [data-testid="stSlider"] [role="group"]>div>div:nth-child(2){background:var(--lime)!important;border-color:var(--lime)!important}
 [data-testid="stSelectbox"] div:has(input):not(:has([data-testid="stWidgetLabel"])){background-color:#18213a!important;border-color:#2a3553!important;border-radius:.7rem;color:#eef1f7}
 [data-testid="stSelectbox"] svg{color:#cbd3e1;fill:currentColor}
-[data-testid="stAlert"]{background:#18213a!important;color:#e6eaf2}
+[data-testid="stAlert"] [data-testid="stAlertContainer"]{background:#18213a!important;color:#e6eaf2!important;border-left:4px solid #60a5fa}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]){border-left-color:#f87171}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]){border-left-color:#fbbf24}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]){border-left-color:#4ade80}
 .fh-pf{background:var(--card);border-color:var(--line)}
 /* öneriler */
 .fh-person b,.fh-hh-stats b{color:#eef1f7}
