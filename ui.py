@@ -32,6 +32,7 @@ _ICON_PATHS = {
     "sofa": "M20 9V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v2M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0zM4 18v2M20 18v2",
     "bed": "M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9",
     "bath": "M9 6 6.500 3.500a1.500 1.500 0 0 0-1-.5C4.700 3 4 3.700 4 4.500V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M2 12h20M7 19v2M17 19v2",
+    "leaf": "M11 20A7 7 0 0 1 9.800 6.100C15.500 5 17 4.480 19 2c1 2 2 4.180 2 8 0 5.500-4.780 10-10 10zM2 21c0-3 1.850-5.360 5.080-6C9.500 14.520 12 13 13 12",
     "moon": "M21 12.800A9 9 0 1 1 11.200 3a7 7 0 0 0 9.800 9.800z",
     "clock": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2",
     "swap": "M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16",
@@ -302,6 +303,15 @@ h4{font-size:1.1rem}
 [data-testid="stSidebar"] .fh-members{margin-bottom:0}
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(>.fh-side-lab:only-child){margin-bottom:-14px!important}
 
+/* karbon ayak izi */
+.fh-co2{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:22px 24px;border-radius:20px;color:#eafaf1;background:radial-gradient(60% 140% at 100% 0,rgba(134,239,172,.28),transparent 70%),linear-gradient(120deg,#0b3b2a,#0f5a3e)}
+.fh-co2 .ic{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.12);color:#a7f3c5}
+.fh-co2 b{display:block;font-family:"Comfortaa","Mulish",sans-serif;font-weight:700;line-height:1.15;white-space:nowrap}
+.fh-co2 .main b{font-size:2.1rem}.fh-co2 .main small{font-size:1rem;margin-left:8px;color:#a7f3c5}
+.fh-co2 span{color:#bfe5d1;font-size:.86rem}
+.fh-co2 .side{display:flex;gap:28px;margin-left:auto}.fh-co2 .side b{font-size:1.25rem}
+@media(max-width:640px){.fh-co2 .side{margin-left:0}.fh-co2 .main b{font-size:1.7rem}}
+
 /* ev halkı sayfası */
 .fh-hh-stats{display:flex;flex-wrap:wrap;gap:12px 40px;margin-left:auto}
 .fh-hh-stats b{display:block;font-family:"Comfortaa","Mulish",sans-serif;font-size:1.35rem;font-weight:700;white-space:nowrap}
@@ -389,7 +399,7 @@ h4{font-size:1.1rem}
 [data-testid="stSidebar"] [data-testid="stCode"] pre{background:rgba(255,201,51,.1)!important;border:1px dashed rgba(255,201,51,.45);border-radius:12px}
 [data-testid="stSidebar"] [data-testid="stCode"] pre,[data-testid="stSidebar"] [data-testid="stCode"] pre *{color:var(--lime)!important;font-size:1.15rem;letter-spacing:.22em;font-weight:700}
 
-@media(max-width:700px){.fh-mini{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.fh-mini div{min-width:0;padding:10px 12px}}
+@media(max-width:700px){.fh-mini{display:grid;grid-template-columns:repeat(2,1fr);width:100%}.fh-mini div{min-width:0;padding:10px 12px}}
 .fh-save{color:var(--green);font-weight:800;font-size:1.05rem;line-height:1.2}
 .fh-save small{display:block;color:var(--muted);font-weight:500;font-size:.8rem}
 </style>"""
@@ -822,15 +832,28 @@ def empty_state_html():
 _D = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="%s"/></svg>'
 
 
-def result_html(kwh_diff, cost_diff, percent_change):
+def carbon_html(kg, unit, yearly_kg, top_name, top_share):
+    """Karbon ayak izi kartı. kg: seçili dönem; yearly_kg: yıllık."""
+    return (f'<div class="fh-co2"><div class="ic">{svg_icon("leaf", 30)}</div><div class="main"><b>{fmt_num(kg)}'
+            f'<small>kg CO₂/{unit}</small></b><span>Elektrik tüketiminizin karbon ayak izi</span></div>'
+            f'<div class="side"><div><b>{fmt_price(yearly_kg)} kg</b><span>yılda</span></div>'
+            f'<div><b>%{top_share:.0f}</b><span>{escape(top_name)}</span></div></div></div>')
+
+
+def co2_note(kwh, co2):
+    """Önerinin alt satırı: 36.0 kWh · 16.9 kg CO₂ az"""
+    return f"{kwh:.1f} kWh, {co2:.1f} kg CO₂ az"
+
+
+def result_html(kwh_diff, cost_diff, percent_change, co2_diff):
     if abs(kwh_diff) < 0.05:
         return ('<div class="fh-result neutral"><div class="headline">Henüz bir değişiklik yok</div>'
                 '<div class="detail">Soldaki ayarları değiştirerek senaryonuzu deneyin.</div></div>')
     if kwh_diff < 0:
         return (f'<div class="fh-result good"><div class="headline">{_D % "m6 9 6 6 6-6"}Ayda {-cost_diff:.2f} TL tasarruf</div>'
-                f'<div class="detail">Tüketiminiz ayda {-kwh_diff:.1f} kWh (%{-percent_change:.1f}) azalır.</div></div>')
+                f'<div class="detail">Tüketiminiz ayda {-kwh_diff:.1f} kWh (%{-percent_change:.1f}), karbon ayak iziniz {-co2_diff:.1f} kg azalır.</div></div>')
     return (f'<div class="fh-result bad"><div class="headline">{_D % "m18 15-6-6-6 6"}Faturanız ayda {cost_diff:.2f} TL artar</div>'
-            f'<div class="detail">Tüketiminiz ayda {kwh_diff:.1f} kWh (%{percent_change:.1f}) artar.</div></div>')
+            f'<div class="detail">Tüketiminiz ayda {kwh_diff:.1f} kWh (%{percent_change:.1f}), karbon ayak iziniz {co2_diff:.1f} kg artar.</div></div>')
 
 
 # --- Ev halkı ----------------------------------------------------------------

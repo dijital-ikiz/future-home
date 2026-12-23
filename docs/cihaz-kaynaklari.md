@@ -33,3 +33,16 @@ Kaynak: Lawrence Berkeley National Laboratory, Standby Power — https://standby
 
 Geri ödeme süresi = cihaz fiyatı / yıllık tasarruf (yıl 365 gün). Faiz, fiyat artışı ve cihaz ömrü hesaba katılmaz.
 
+Karbon ayak izi (Issue #30)
+Karbon (kg CO₂ eşdeğeri) = tüketim (kWh) × 0,469
+
+Türkiye, 2023	t CO₂/MWh	t CO₂ eşd./MWh
+Dağıtım hattından bağlı tüketim noktası (kullanılan)	0,465	0,469
+İletim hattından bağlı tüketim noktası	0,433	0,436
+Türkiye geneli elektrik üretimi	0,430	0,434
+1 t/MWh = 1 kg/kWh olduğu için değer doğrudan kullanılır.
+Evler dağıtım hattına bağlı olduğundan bu satır seçildi. Eşdeğer (eşd.) değer diğer sera gazlarını da içerir.
+Katsayı yıllık ortalamadır. Bu yüzden elektriğin hangi saatte kullanıldığı hesabı değiştirmez; gece çalıştırma önerisi karbon azaltımı olarak gösterilmez.
+Yalnızca kullanım sırasındaki elektrik hesaba katılır; cihazların üretimi ve taşınması katılmaz.
+Kaynak: T.C. Enerji ve Tabii Kaynaklar Bakanlığı, Türkiye Elektrik Üretimi ve Elektrik Tüketim Noktası Emisyon Faktörleri Bilgi Formu (2023) — PDF
+

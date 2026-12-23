@@ -43,8 +43,10 @@ from core.calculator import (
     room_lights,
 )
 from core.models import Device, House
+from core.carbon import CO2_KG_PER_KWH, co2_kg
 from core.demo import ensure_demo
 from core.storage import Storage
+from core.report import monthly_csv
 from core.scenarios import change_hours, compare, replace_device
 from core.suggestions import all_suggestions, apply_suggestion
 from ui import (
@@ -55,6 +57,8 @@ from ui import (
     advice_html,
     brand_html,
     budget_html,
+    carbon_html,
+    co2_note,
     day_strip_html,
     default_room,
     fmt_money,
@@ -350,7 +354,8 @@ if active.devices:
     second = ((fmt_num(house_monthly_kwh(active)), "kWh / ay") if period == "Günlük"
               else (fmt_num(house_daily_kwh(active)), "kWh / gün"))
     hero = hero_html(fmt_money(house_period_cost(active, unit_price, days)),
-                     [(fmt_num(house_period_kwh(active, days)), f"kWh / {unit}"), second, (count, "cihaz")],
+                     [(fmt_num(house_period_kwh(active, days)), f"kWh / {unit}"), second,
+                      (fmt_num(co2_kg(house_period_kwh(active, days))), f"kg CO₂ / {unit}"), (count, "cihaz")],
                      shares, say, period)
 elif house.devices:
     hero = hero_html("0.00", [("0", f"kWh / {unit}"), (count, "cihaz")], None,
@@ -482,7 +487,7 @@ with tab_home:
                                       key=f"quick_h_{pick}")
                     gauge_slot.markdown(gauge_html(new_h, cur_h, pick), unsafe_allow_html=True)
                     res = compare(active, change_hours(active, pick, new_hours=new_h), unit_price)
-                    st.markdown(result_html(res.kwh_diff, res.cost_diff, res.percent_change),
+                    st.markdown(result_html(res.kwh_diff, res.cost_diff, res.percent_change, co2_kg(res.kwh_diff)),
                                 unsafe_allow_html=True)
                 else:
                     st.info("Önce listeden en az bir cihazı açın.")
@@ -498,6 +503,21 @@ with tab_home:
                 chart = room_chart if by == "Odalara göre" else breakdown_chart
                 st.plotly_chart(transparent(chart(active, unit_price, days, unit)), key="chart_breakdown",
                                 config=CHART_CONFIG)
+
+            with st.container(key="card-carbon"):
+                st.markdown("#### Karbon ayak izi ve aylık özet")
+                biggest_row = device_breakdown(active, unit_price)[0]
+                st.markdown(carbon_html(co2_kg(house_period_kwh(active, days)), unit,
+                                        co2_kg(house_period_kwh(active, PERIODS["Yıllık"])),
+                                        biggest_row["name"], biggest_row["share_percent"]), unsafe_allow_html=True)
+                note, download = st.columns([3, 1.3], vertical_alignment="center", gap="large")
+                factor = f"{CO2_KG_PER_KWH}".replace(".", ",")
+                note.caption(f"1 kWh = {factor} kg CO₂ eşdeğeri (Enerji ve Tabii Kaynaklar Bakanlığı, 2023). "
+                             "Özet dosyası açık cihazların aylık tüketim, maliyet ve karbon değerlerini içerir.")
+                download.download_button("Aylık özeti indir", monthly_csv(active, unit_price),
+                                         file_name=f"future-home-aylik-ozet-{datetime.now():%Y-%m}.csv", mime="text/csv",
+                                         icon=":material/download:", width="stretch", on_click="ignore",
+                                         help="CSV dosyası; Excel ile açılır.", key="download_csv")
 
 # --- 2. Öneriler ------------------------------------------------------------
 with tab_advice:
@@ -520,6 +540,9 @@ with tab_advice:
                 facts.append(f"Bütçe hedefi ayda {target:.0f} TL, şu anki fatura {plan.current_cost:.0f} TL, "
                              f"planla {plan.final_cost:.0f} TL")
                 if plan.steps:
+                    plan_co2 = co2_kg(house_period_kwh(active) - house_period_kwh(plan.new_house))
+                    st.caption(f"Bu plan karbon ayak izinizi ayda {plan_co2:.1f} kg CO₂ azaltır.")
+                    facts.append(f"Bu plan ayda {plan_co2:.0f} kg CO₂ azaltır")
                     if not plan.reached:
                         st.caption("Süreler en fazla yarıya indirildi. Daha fazlası için Senaryolar sekmesini deneyin.")
                     if plan.investment:
@@ -564,13 +587,13 @@ with tab_advice:
             for i, s in enumerate(free):
                 c = s.comparison
                 advice_row(f"free-{i}", "clock", s.title, "Alışkanlık değişikliği, masrafı yok.", -c.cost_diff,
-                           f"{-c.kwh_diff:.1f} kWh daha az", suggestion=s)
-                facts.append(f"{s.title}: ayda {-c.cost_diff:.0f} TL, masrafsız")
+                           co2_note(-c.kwh_diff, co2_kg(-c.kwh_diff)), suggestion=s)
+                facts.append(f"{s.title}: ayda {-c.cost_diff:.0f} TL ve {co2_kg(-c.kwh_diff):.0f} kg CO₂, masrafsız")
             if standby:
                 devices_text = ", ".join(standby.devices)
                 advice_row("standby", "plug", "Kullanmadığınızda fişten çekin",
                            f"{devices_text}: kapalıyken de az miktarda elektrik çeker. Anahtarlı priz işi kolaylaştırır.",
-                           standby.monthly_saving, f"{standby.kwh:.1f} kWh bekleme")
+                           standby.monthly_saving, co2_note(standby.kwh, co2_kg(standby.kwh)))
                 facts.append(f"{devices_text} fişten çekilirse ayda {standby.monthly_saving:.0f} TL")
             if invest:
                 st.markdown('<div class="fh-group">Cihaz yenileyerek</div>', unsafe_allow_html=True)
@@ -582,18 +605,19 @@ with tab_advice:
                     text = "Yalnızca tasarruf için değmez; cihazı zaten yenileyecekseniz bunu seçin."
                 badge = payback_html(months, QUICK_PAYBACK_MONTHS, LONG_PAYBACK_MONTHS) if months is not None else ""
                 box = advice_row(f"new-{i}", "swap", s.title, text, -c.cost_diff,
-                                 f"{-c.kwh_diff:.1f} kWh daha az", badge, s)
+                                 co2_note(-c.kwh_diff, co2_kg(-c.kwh_diff)), badge, s)
                 if new_name in prices:
                     with box.popover(f"{fmt_price(prices[new_name])} TL", width="stretch"):
                         setting_input(st, f"{new_name} fiyatı (TL)", f"price:{new_name}", prices[new_name],
                                       step=50.0, format="%.0f", help="Örnek değerdir; baktığınız modelin fiyatını yazın.")
-                    facts.append(f"{s.title}: ayda {-c.cost_diff:.0f} TL, fiyatı {prices[new_name]:.0f} TL"
+                    facts.append(f"{s.title}: ayda {-c.cost_diff:.0f} TL ve {co2_kg(-c.kwh_diff):.0f} kg CO₂, fiyatı {prices[new_name]:.0f} TL"
                                  + (f", kendini {payback_text(months)} öder" if months is not None else ""))
             if not (free or invest or shift or standby):
                 st.info("Şu an önerecek bir şey yok; eviniz verimli görünüyor.")
             else:
                 st.caption("Cihaz fiyatları örnektir; fiyat düğmesine basıp kendi değerinizi yazabilirsiniz. Aynı cihaza ait "
-                           "iki önerinin tasarrufu toplanmaz. Gece tarifesi ve bekleme kazancı üstteki faturaya yansımaz.")
+                           "iki önerinin tasarrufu toplanmaz. Gece tarifesi ve bekleme kazancı üstteki faturaya yansımaz. "
+                           "Gece çalıştırmak tüketimi değiştirmediği için karbon hesabına da yansımaz.")
                 ai_comment("Önerileri yorumla", "ai_advice", build_advice_prompt(facts), lambda: stream_advice(facts))
 
         with st.container(key="card-tariff"):
@@ -716,7 +740,8 @@ with tab_scenario:
                 if new_house is not None:
                     result = compare(house, new_house, unit_price)
                     st.markdown(
-                        result_html(result.kwh_diff, result.cost_diff, result.percent_change),
+                        result_html(result.kwh_diff, result.cost_diff, result.percent_change,
+                                    co2_kg(result.kwh_diff)),
                         unsafe_allow_html=True,
                     )
                     m1, m2 = st.columns(2)
