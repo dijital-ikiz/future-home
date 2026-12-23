@@ -11,15 +11,26 @@ from zoneinfo import ZoneInfo
 import plotly.graph_objects as go
 import streamlit as st
 
-from account import account_sidebar, profile_page, require_account
+from account import account_sidebar, household_page, profile_page, require_account
 from ai.advisor import (
     AdvisorError,
+    build_advice_prompt,
     build_scenario_prompt,
     build_summary_prompt,
+    stream_advice,
     stream_house,
     stream_scenario,
 )
 from charts import CURRENT_COLOR, RED, style, breakdown_chart, room_chart, scenario_device_chart
+from core.advice import (
+    LONG_PAYBACK_MONTHS,
+    QUICK_PAYBACK_MONTHS,
+    ZONES,
+    budget_plan,
+    payback_months,
+    shift_advice,
+    standby_advice,
+)
 from core.calculator import (
     DEFAULT_UNIT_PRICE,
     PERIODS,
@@ -35,16 +46,20 @@ from core.models import Device, House
 from core.demo import ensure_demo
 from core.storage import Storage
 from core.scenarios import change_hours, compare, replace_device
-from core.suggestions import apply_suggestion, suggest_scenarios
+from core.suggestions import all_suggestions, apply_suggestion
 from ui import (
     CATS,
     CSS,
     DARK_CSS,
     PERIOD_WORDS,
+    advice_html,
     brand_html,
+    budget_html,
+    day_strip_html,
     default_room,
     fmt_money,
     fmt_num,
+    fmt_price,
     greeting,
     house_scene_html,
     category_of,
@@ -57,7 +72,9 @@ from ui import (
     result_html,
     row_bar_html,
     row_name_html,
-    suggestion_saving_html,
+    payback_html,
+    payback_text,
+    saving_html,
     tip_html,
     val_html,
 )
@@ -76,6 +93,9 @@ SAMPLE_DEVICES = {  # örnek ev: cihaz -> oda
     "Elektrikli fırın": "Mutfak",
     "Modem": "Çalışma odası",
 }
+
+# Üç zamanlı tarifenin örnek fiyatları (TL/kWh); kullanıcı faturasındaki değerleri girer
+EXAMPLE_TARIFF = {"day": 2.5, "peak": 3.75, "night": 1.5}
 
 st.set_page_config(page_title="Future Home", page_icon=":material/bolt:", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
@@ -124,6 +144,17 @@ def get_house():
 def persist():
     """Evdeki değişikliği veritabanına yazar; sayfa kapansa da kaybolmaz."""
     get_storage().save_house(get_home_id(), st.session_state.house)
+
+
+def save_setting(key, widget_key):
+    """Ayar kutusu değişince değeri eve kaydeder (ev halkı aynı ayarı görür)."""
+    get_storage().set_setting(get_home_id(), key, st.session_state[widget_key])
+
+
+def setting_input(box, label, key, default, **kwargs):
+    """Değeri evin ayarlarında saklanan sayı kutusu."""
+    return box.number_input(label, min_value=0.0, value=float(settings.get(key, default)), key=f"set_{key}",
+                            on_change=save_setting, args=(key, f"set_{key}"), **kwargs)
 
 
 def local_hour():
@@ -258,6 +289,7 @@ if dark:
     st.markdown(DARK_CSS, unsafe_allow_html=True)
 house = get_house()
 library = load_library()
+settings = get_storage().get_settings(get_home_id())
 off = st.session_state.setdefault("off", set())
 active = House()
 for _d in house.devices:
@@ -269,10 +301,8 @@ with st.sidebar:
     account_sidebar(get_storage(), user, homes)
     st.divider()
     st.subheader("Ayarlar")
-    unit_price = st.number_input(
-        "Elektrik birim fiyatı (TL/kWh)", min_value=0.0, value=DEFAULT_UNIT_PRICE,
-        step=0.1, help="Faturanızdaki kWh başına fiyatı girin.",
-    )
+    unit_price = setting_input(st, "Elektrik birim fiyatı (TL/kWh)", "unit_price", DEFAULT_UNIT_PRICE,
+                               step=0.1, help="Faturanızdaki kWh başına fiyatı girin. Eviniz için kaydedilir.")
     st.divider()
     if st.button("Örnek evi yükle", icon=":material/home:", width="stretch"):
         clear_switches()
@@ -288,12 +318,16 @@ with st.sidebar:
     st.caption("Hesaplamalar: günlük kWh = W × saat ÷ 1000 × (haftalık gün ÷ 7); "
                "haftalık = günlük × 7, aylık = günlük × 30, yıllık = günlük × 365.")
 
-# --- Profil sayfası -------------------------------------------------------------
-if st.session_state.get("view") == "profile":
+# --- Profil ve ev halkı sayfaları ------------------------------------------------
+if st.session_state.get("view") in ("profile", "household"):
     st.markdown(brand_html(), unsafe_allow_html=True)
     if "message" in st.session_state:
         st.toast(st.session_state.pop("message")[1], icon=":material/check_circle:")
-    profile_page(get_storage(), user, homes)
+    if st.session_state.view == "household":
+        household_page(get_storage(), user, homes, house_monthly_kwh(active),
+                       house_period_cost(active, unit_price, PERIODS["Aylık"]))
+    else:
+        profile_page(get_storage(), user, homes)
     st.stop()
 
 # --- Üst bant ---------------------------------------------------------------
@@ -333,7 +367,9 @@ if "message" in st.session_state:
     else:
         st.error(text)
 
-tab_home, tab_add, tab_scenario = st.tabs([":material/home: Evim", ":material/add_circle: Cihaz ekle", ":material/tune: Senaryolar"])
+tab_home, tab_advice, tab_add, tab_scenario = st.tabs([
+    ":material/home: Evim", ":material/lightbulb: Öneriler", ":material/add_circle: Cihaz ekle",
+    ":material/tune: Senaryolar"])
 
 # --- 1. Evim ----------------------------------------------------------------
 with tab_home:
@@ -463,7 +499,122 @@ with tab_home:
                 st.plotly_chart(transparent(chart(active, unit_price, days, unit)), key="chart_breakdown",
                                 config=CHART_CONFIG)
 
-# --- 2. Cihaz ekle ----------------------------------------------------------
+# --- 2. Öneriler ------------------------------------------------------------
+with tab_advice:
+    if not active.devices:
+        st.info("Öneri için önce evinize cihaz ekleyin ya da listeden en az bir cihazı açın.")
+    else:
+        # Hesaplar üst banttaki faturayla aynı evi kullanır: yalnızca açık cihazlar.
+        names_off = {d.name for d in house.devices} - {d.name for d in active.devices}
+        prices = {n: float(settings.get(f"price:{n}", d["price_tl"])) for n, d in library.items() if "price_tl" in d}
+        facts = []  # yapay zekâya verilecek hazır cümleler
+
+        with st.container(key="card-budget"):
+            text_col, goal_col = st.columns([3, 1.3], vertical_alignment="center", gap="large")
+            text_col.markdown("#### Bütçe hedefi")
+            text_col.caption("Aylık faturanızın geçmemesini istediğiniz tutarı yazın; oraya götüren en kısa planı çıkaralım.")
+            target = setting_input(goal_col, "En fazla (TL/ay)", "budget", 0, step=50.0, format="%.0f")
+            if target > 0:
+                plan = budget_plan(active, library, target, unit_price, prices, names_off)
+                st.markdown(budget_html(plan), unsafe_allow_html=True)
+                facts.append(f"Bütçe hedefi ayda {target:.0f} TL, şu anki fatura {plan.current_cost:.0f} TL, "
+                             f"planla {plan.final_cost:.0f} TL")
+                if plan.steps:
+                    if not plan.reached:
+                        st.caption("Süreler en fazla yarıya indirildi. Daha fazlası için Senaryolar sekmesini deneyin.")
+                    if plan.investment:
+                        st.caption(f"Bu plan yaklaşık {fmt_price(plan.investment)} TL'lik cihaz alımı içeriyor "
+                                   "(örnek fiyatlarla).")
+                    if st.button("Planı eve uygula", icon=":material/check:", type="primary", key="apply_plan"):
+                        kept = iter(plan.new_house.devices)  # açık cihazların sırası aynı kalır
+                        merged = House([d if d.name in names_off else next(kept) for d in house.devices])
+                        apply_to_house(merged, f"Plan uygulandı. Yeni aylık fatura {plan.final_cost:.2f} TL.")
+
+        suggestions = all_suggestions(active, library, unit_price, names_off)
+        with st.container(key="card-suggest"):
+            st.markdown("#### Size özel öneriler")
+            free = [s for s in suggestions if s.new_device is None]
+            invest = [s for s in suggestions if s.new_device is not None]
+            three_zone = bool(settings.get("three_zone", 0))
+            tariff = {z: float(settings.get(f"tariff_{z}", EXAMPLE_TARIFF[z])) for z in ZONES}
+            run_zone = list(ZONES)[int(settings.get("run_zone", 1))]
+            shift = shift_advice(active, tariff, run_zone) if three_zone else None
+            standby = standby_advice(active, library, unit_price)
+
+            def advice_row(key, icon, title, text, saving, note, badge="", suggestion=None):
+                """Tek öneri satırı; suggestion verilirse "Uygula" düğmesi çıkar."""
+                with st.container(key=f"sug-{key}"):
+                    left, mid, right = st.columns([4.2, 1.6, 1.5], vertical_alignment="center")
+                    left.markdown(advice_html(icon, title, text, badge), unsafe_allow_html=True)
+                    mid.markdown(saving_html(saving, note), unsafe_allow_html=True)
+                    if suggestion is not None and right.button("Uygula", key=f"apply_sug_{key}",
+                                                               icon=":material/bolt:", width="stretch"):
+                        apply_to_house(apply_suggestion(house, suggestion),
+                                       f"Öneri uygulandı: {title}. Aylık {saving:.2f} TL tasarruf.")
+                    return right
+
+            if free or shift or standby:
+                st.markdown('<div class="fh-group">Para harcamadan</div>', unsafe_allow_html=True)
+            if shift:
+                machines = ", ".join(shift.devices)
+                advice_row("shift", "moon", "Makineleri gece çalıştırın",
+                           f"{machines}: {ZONES[run_zone][0].lower()} yerine 22.00-06.00 arasında.",
+                           shift.monthly_saving, f"{shift.kwh:.0f} kWh ucuz saate kayar")
+                facts.append(f"{machines} gece çalıştırılırsa ayda {shift.monthly_saving:.0f} TL kazanç")
+            for i, s in enumerate(free):
+                c = s.comparison
+                advice_row(f"free-{i}", "clock", s.title, "Alışkanlık değişikliği, masrafı yok.", -c.cost_diff,
+                           f"{-c.kwh_diff:.1f} kWh daha az", suggestion=s)
+                facts.append(f"{s.title}: ayda {-c.cost_diff:.0f} TL, masrafsız")
+            if standby:
+                devices_text = ", ".join(standby.devices)
+                advice_row("standby", "plug", "Kullanmadığınızda fişten çekin",
+                           f"{devices_text}: kapalıyken de az miktarda elektrik çeker. Anahtarlı priz işi kolaylaştırır.",
+                           standby.monthly_saving, f"{standby.kwh:.1f} kWh bekleme")
+                facts.append(f"{devices_text} fişten çekilirse ayda {standby.monthly_saving:.0f} TL")
+            if invest:
+                st.markdown('<div class="fh-group">Cihaz yenileyerek</div>', unsafe_allow_html=True)
+            for i, s in enumerate(invest):
+                c, new_name = s.comparison, s.new_device.name
+                months = payback_months(prices[new_name], -c.cost_diff) if new_name in prices else None
+                text = "Aynı süre kullanıldığında daha az elektrik harcar."
+                if months is not None and months > LONG_PAYBACK_MONTHS:
+                    text = "Yalnızca tasarruf için değmez; cihazı zaten yenileyecekseniz bunu seçin."
+                badge = payback_html(months, QUICK_PAYBACK_MONTHS, LONG_PAYBACK_MONTHS) if months is not None else ""
+                box = advice_row(f"new-{i}", "swap", s.title, text, -c.cost_diff,
+                                 f"{-c.kwh_diff:.1f} kWh daha az", badge, s)
+                if new_name in prices:
+                    with box.popover(f"{fmt_price(prices[new_name])} TL", width="stretch"):
+                        setting_input(st, f"{new_name} fiyatı (TL)", f"price:{new_name}", prices[new_name],
+                                      step=50.0, format="%.0f", help="Örnek değerdir; baktığınız modelin fiyatını yazın.")
+                    facts.append(f"{s.title}: ayda {-c.cost_diff:.0f} TL, fiyatı {prices[new_name]:.0f} TL"
+                                 + (f", kendini {payback_text(months)} öder" if months is not None else ""))
+            if not (free or invest or shift or standby):
+                st.info("Şu an önerecek bir şey yok; eviniz verimli görünüyor.")
+            else:
+                st.caption("Cihaz fiyatları örnektir; fiyat düğmesine basıp kendi değerinizi yazabilirsiniz. Aynı cihaza ait "
+                           "iki önerinin tasarrufu toplanmaz. Gece tarifesi ve bekleme kazancı üstteki faturaya yansımaz.")
+                ai_comment("Önerileri yorumla", "ai_advice", build_advice_prompt(facts), lambda: stream_advice(facts))
+
+        with st.container(key="card-tariff"):
+            text_col, switch_col = st.columns([3, 1.3], vertical_alignment="center", gap="large")
+            text_col.markdown("#### Üç zamanlı tarife")
+            text_col.caption("Elektriğin fiyatı saate göre değişir. Bu tarifedeyseniz açın; "
+                             "makineleri gece çalıştırmanın kazancını hesaplayalım.")
+            switch_col.toggle("Bu tarifedeyim", value=three_zone, key="set_three_zone",
+                              on_change=save_setting, args=("three_zone", "set_three_zone"))
+            if three_zone:
+                st.markdown(day_strip_html(ZONES, tariff, local_hour()), unsafe_allow_html=True)
+                cols = st.columns(4)
+                for col, (z, (label, start, end)) in zip(cols, ZONES.items()):
+                    setting_input(col, f"{label} {start:02d}-{end:02d} (TL)", f"tariff_{z}", EXAMPLE_TARIFF[z], step=0.1)
+                cols[3].selectbox("Makineler şu an", range(len(ZONES)), index=list(ZONES).index(run_zone),
+                                  format_func=lambda i: list(ZONES.values())[i][0], key="set_run_zone",
+                                  on_change=save_setting, args=("run_zone", "set_run_zone"),
+                                  help="Çamaşır, bulaşık ve kurutma makinelerini genelde hangi saatlerde çalıştırıyorsunuz?")
+                st.caption("Fiyatlar örnektir; faturanızdaki üç birim fiyatı yazın.")
+
+# --- 3. Cihaz ekle ----------------------------------------------------------
 with tab_add:
     with st.container(key="card-add"):
         st.markdown("#### Evinize cihaz ekleyin")
@@ -499,46 +650,30 @@ with tab_add:
                 "Günlük kullanım (saat)", min_value=0.0, max_value=24.0,
                 value=float(defaults["hours_per_day"]), step=0.5, key=f"hours_{key_suffix}",
             )
-            days = c3.number_input(
+            use_days = c3.number_input(
                 "Haftada kaç gün", min_value=0, max_value=7, value=7, step=1,
                 key=f"days_{key_suffix}", help="Her gün kullanılmayan cihazlar için (ör. çamaşır makinesi 3).",
             )
             if st.button("Eve ekle", icon=":material/add:", type="primary", key="add_button"):
-                if try_add(house, name or "", power, hours, days, room):
+                if try_add(house, name or "", power, hours, use_days, room):
                     persist()
                     if mode == "Elle ekle":  # başarılıysa formu temizle; hata varsa yazılanlar kalsın
                         st.session_state.pop("manual_name", None)
                         st.session_state.pop("room_manual_new", None)
                 st.rerun()
         with preview_col:
-            preview = Device(name.strip() or "Yeni cihaz", power, hours, days_per_week=days)
+            preview = Device(name.strip() or "Yeni cihaz", power, hours, days_per_week=use_days)
             st.markdown(
                 preview_html(period_kwh(preview, days), period_kwh(preview, days) * unit_price, unit),
                 unsafe_allow_html=True,
             )
 
-# --- 3. Senaryolar ----------------------------------------------------------
+# --- 4. Senaryolar ----------------------------------------------------------
 with tab_scenario:
     if not house.devices:
         st.info("Senaryo denemek için önce evinize cihaz ekleyin ya da örnek evi yükleyin.")
     else:
         names = [d.name for d in house.devices]
-        suggestions = suggest_scenarios(house, library, unit_price)
-        if suggestions:
-            with st.container(key="card-suggest"):
-                st.markdown("#### Önerilen senaryolar")
-                st.caption("En çok tasarruf sağlayan değişiklikler. Tek tıkla evinize uygulayabilirsiniz.")
-                for i, sug in enumerate(suggestions):
-                    c = sug.comparison
-                    with st.container(key=f"sug-{i}"):
-                        text_col, save_col, btn_col = st.columns([3.2, 2, 1.6], vertical_alignment="center")
-                        text_col.markdown(f"**{sug.title}**")
-                        save_col.markdown(suggestion_saving_html(-c.cost_diff, -c.kwh_diff, -c.percent_change),
-                                          unsafe_allow_html=True)
-                        if btn_col.button("Uygula", key=f"apply_sug_{i}", icon=":material/bolt:",
-                                          width="stretch"):
-                            apply_to_house(apply_suggestion(house, sug),
-                                           f"Öneri uygulandı: {sug.title}. Aylık {-c.cost_diff:.2f} TL tasarruf.")
         with st.container(key="card-scenario"):
             st.markdown("#### Şunu değiştirirsem ne olur?")
             kind = st.segmented_control(

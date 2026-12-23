@@ -58,6 +58,13 @@ def house_monthly_cost(house: House, unit_price: float = DEFAULT_UNIT_PRICE) -> 
     return house_monthly_kwh(house) * unit_price
 
 
+def per_person(total: float, people: int) -> float:
+    """Evin toplamının (kWh veya TL) kişi başına düşen kısmı."""
+    if people < 1:
+        raise ValueError("Kişi sayısı en az 1 olmalı.")
+    return total / people
+
+
 def device_breakdown(house: House, unit_price: float = DEFAULT_UNIT_PRICE,
                      days: float = DAYS_PER_MONTH) -> list[dict]:
     """Cihaz bazlı tüketim, maliyet ve toplam içindeki pay (%); en çok tüketenden başlar.

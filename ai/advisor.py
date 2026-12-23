@@ -146,6 +146,16 @@ def build_scenario_prompt(description: str, comparison: Comparison) -> str:
     )
 
 
+def build_advice_prompt(facts: list[str]) -> str:
+    """Akıllı öneriler için istek; facts, core/advice.py sonuçlarının hazır cümleleridir."""
+    return (
+        "Bu ev için hesaplanmış tasarruf önerileri:\n" + "\n".join(f"- {f}" for f in facts) + "\n\n"
+        "Görev: (1) nereden başlanması gerektiğini nedeniyle söyle, (2) geri ödemesi çok uzun olan bir "
+        "yatırım varsa uyar, (3) uygulamayı kolaylaştıracak 2 kısa ipucu ver. "
+        "Yeni sayı hesaplama. Toplam en fazla 120 kelime."
+    )
+
+
 # --- Genel API ---
 
 def explain_house(house: House, unit_price: float = DEFAULT_UNIT_PRICE, *, client=None) -> str:
@@ -170,3 +180,8 @@ def stream_house(house: House, unit_price: float = DEFAULT_UNIT_PRICE, *, client
 def stream_scenario(description: str, comparison: Comparison, *, client=None):
     """explain_scenario'nun akan sürümü: metni parça parça döndürür."""
     return _stream(build_scenario_prompt(description, comparison), client=client)
+
+
+def stream_advice(facts: list[str], *, client=None):
+    """Akıllı önerileri açıklar (akan sürüm)."""
+    return _stream(build_advice_prompt(facts), client=client)

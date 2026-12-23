@@ -32,6 +32,9 @@ _ICON_PATHS = {
     "sofa": "M20 9V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v2M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0zM4 18v2M20 18v2",
     "bed": "M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9",
     "bath": "M9 6 6.500 3.500a1.500 1.500 0 0 0-1-.5C4.700 3 4 3.700 4 4.500V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M2 12h20M7 19v2M17 19v2",
+    "moon": "M21 12.800A9 9 0 1 1 11.200 3a7 7 0 0 0 9.800 9.800z",
+    "clock": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2",
+    "swap": "M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16",
     "home": "M3 10.500 12 3l9 7.500V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
 }
 
@@ -175,6 +178,8 @@ h4{font-size:1.1rem}
 [data-testid="stSidebar"] .stButton>button{border-radius:999px}
 [data-testid="stBaseButton-primary"]{background:var(--lime)!important;color:#2a2000!important;border:0!important}
 [data-testid="stBaseButton-primary"]:hover{background:#ffd75e!important}
+[data-testid="stPopoverBody"] [data-testid="stBaseButton-primaryFormSubmit"]{background:var(--lime)!important;border:0!important}
+[data-testid="stPopoverBody"] [data-testid="stBaseButton-primaryFormSubmit"] p{color:#2a2000!important}
 [data-testid="stButtonGroup"] button{border-radius:999px!important;background:#fff!important;border:0!important;box-shadow:var(--shadow);font-weight:600;padding:8px 18px!important}
 [data-testid="stButtonGroup"] button[aria-checked="true"],[data-testid="stButtonGroup"] button[aria-pressed="true"],[data-testid="stButtonGroup"] button[kind="pillsActive"],[data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"]{background:var(--ink)!important;color:#fff!important}
 [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"] p{color:#fff!important}
@@ -297,6 +302,65 @@ h4{font-size:1.1rem}
 [data-testid="stSidebar"] .fh-members{margin-bottom:0}
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(>.fh-side-lab:only-child){margin-bottom:-14px!important}
 
+/* ev halkı sayfası */
+.fh-hh-stats{display:flex;flex-wrap:wrap;gap:12px 40px;margin-left:auto}
+.fh-hh-stats b{display:block;font-family:"Comfortaa","Mulish",sans-serif;font-size:1.35rem;font-weight:700;white-space:nowrap}
+.fh-hh-stats span{color:var(--muted);font-size:.84rem}
+.fh-hh{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:4px}
+.fh-person{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid var(--line);border-radius:18px;min-width:0}
+.fh-person.me{border-color:var(--lime);box-shadow:inset 0 0 0 1px var(--lime)}
+.fh-person>i{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:1.15rem;text-transform:uppercase;color:#0f172a}
+.fh-person div{min-width:0}
+.fh-person b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fh-person span{display:block;color:var(--muted);font-size:.85rem;line-height:1.4}
+.st-key-card-invite [data-testid="stCode"] pre{background:rgba(255,201,51,.14)!important;border:1px dashed #d9a514}
+.st-key-card-invite [data-testid="stCode"] code{font-size:1.15rem;font-weight:700;letter-spacing:.2em;color:#7a5600!important}
+@media(max-width:640px){.fh-pf{flex-wrap:wrap}.fh-hh-stats{margin-left:0}}
+
+/* öneriler: bütçe merdiveni */
+.fh-goal{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;margin:2px 0 14px}
+.fh-goal b{font-family:"Comfortaa","Mulish",sans-serif;font-size:1.7rem;font-weight:700}
+.fh-goal span{color:var(--muted);font-size:.88rem;margin-left:6px}
+.fh-goal .ok{color:var(--green);font-weight:700}.fh-goal .no{color:var(--red);font-weight:700}
+.fh-stairs{display:grid;gap:10px}
+.fh-stair-top{display:flex;justify-content:space-between;gap:12px;font-size:.92rem;margin-bottom:5px}
+.fh-stair-top span:first-child{font-weight:600}
+.fh-stair-top em{font-style:normal;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.fh-stair-top em b{color:var(--green)}
+.fh-stair-bar{position:relative;height:14px;border-radius:999px;background:var(--canvas)}
+.fh-stair-bar .left{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--ink);transition:width .8s var(--ease)}
+.fh-stair-bar .gone{position:absolute;top:0;bottom:0;border-radius:0 999px 999px 0;opacity:.75;background:repeating-linear-gradient(135deg,var(--green) 0 4px,transparent 4px 8px)}
+.fh-stair-bar .goal{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--lime);box-shadow:0 0 0 2px var(--card)}
+.fh-stair.done .left{background:var(--green)}
+.fh-stair-key{color:var(--muted);font-size:.82rem;margin-top:10px}
+.fh-stair-key i{display:inline-block;width:3px;height:12px;border-radius:3px;background:var(--lime);vertical-align:-2px;margin-right:6px}
+
+/* öneri satırları */
+.fh-adv{display:flex;gap:14px;align-items:center}
+.fh-adv p{margin:2px 0 0;color:var(--muted);font-size:.86rem;line-height:1.4}
+.fh-pay{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--green-soft);color:var(--green)}
+.fh-pay.mid{background:rgba(255,201,51,.22);color:var(--pay-mid,#7a5600)}.fh-pay.long{background:var(--red-soft);color:var(--red)}
+.fh-group{color:var(--muted);font-size:.88rem;margin:10px 0 2px}
+
+/* 24 saatlik tarife şeridi */
+.fh-day{position:relative;display:flex;height:46px;border-radius:14px;margin:26px 0 22px}
+.fh-day>div{display:grid;place-content:center;text-align:center;font-size:.8rem;font-weight:700;line-height:1.2;white-space:nowrap;min-width:0;overflow:hidden}
+.fh-day>div:first-child{border-radius:14px 0 0 14px}.fh-day>div:nth-child(4){border-radius:0 14px 14px 0}
+.fh-day .night{background:#1b2a55;color:#dbe4ff}.fh-day .day{background:#ffe9a8;color:#4a3600}.fh-day .peak{background:#e2574c;color:#fff}
+.fh-day .now{position:absolute;overflow:visible;top:-8px;bottom:-8px;width:3px;margin-left:-1.5px;border-radius:3px;background:var(--now,var(--ink));box-shadow:0 0 0 2px var(--card)}
+.fh-day .now::before{content:"şu an";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:.72rem;color:var(--muted)}
+.fh-hours{position:relative;height:16px;margin-top:-18px;font-size:.74rem;color:var(--muted)}
+.fh-hours span{position:absolute;transform:translateX(-50%)}
+
+@media(max-width:640px){
+ .stTabs [role="tab"]{padding:9px 13px!important}
+ .stTabs [role="tab"] p span{display:none}
+ [class*="st-key-sug-"] [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:8px 12px!important}
+ [class*="st-key-sug-"] [data-testid="stColumn"]{min-width:0!important;width:auto!important;flex:1 1 40%!important}
+ [class*="st-key-sug-"] [data-testid="stColumn"]:first-child{flex-basis:100%!important}
+ .fh-goal .ok,.fh-goal .no{margin-left:0}
+}
+
 /* yumuşak geçişler */
 .fh-bar span,.fh-strip span{transition:width .8s var(--ease),opacity .15s var(--ease)}
 [class*="st-key-qa-"]{height:100%;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
@@ -379,6 +443,11 @@ def fmt_num(value):
 def fmt_money(value):
     """TL tutarı: 18.00 / 1 534"""
     return f"{value:,.0f}".replace(",", " ") if value >= 1000 else f"{value:.2f}"
+
+
+def fmt_price(value):
+    """Kuruşsuz tutar (cihaz fiyatı, hedef): 100 / 35 000"""
+    return f"{value:,.0f}".replace(",", " ")
 
 
 def odometer_html(text):
@@ -667,6 +736,14 @@ DARK_CSS = """
 [data-testid="stSelectbox"] svg{color:#cbd3e1;fill:currentColor}
 [data-testid="stAlert"]{background:#18213a!important;color:#e6eaf2}
 .fh-pf{background:var(--card);border-color:var(--line)}
+/* öneriler */
+.fh-person b,.fh-hh-stats b{color:#eef1f7}
+.st-key-card-invite [data-testid="stCode"] code{color:#ffd75e!important}
+[data-testid="stMain"] .fh-adv p{color:var(--muted)}
+.fh-goal b,.fh-stair-top span:first-child{color:#eef1f7}
+[data-testid="stNumberInputContainer"],[data-testid="stNumberInputContainer"] div{background-color:#18213a!important;border-color:#2a3553!important}
+:root{--red:#f87171;--pay-mid:#ffd75e;--now:#fff}
+.fh-stair-bar{background:#222c46}.fh-stair .left{background:#cbd5e1}.fh-stair.done .left{background:var(--green)}
 /* canlı ev: gece */
 .fh-scene{--sky:radial-gradient(2.5px 2.5px at 12% 22%,#fff,transparent),radial-gradient(2px 2px at 27% 9%,#cbd5e1,transparent),radial-gradient(2.5px 2.5px at 38% 16%,#fff,transparent),radial-gradient(2px 2px at 66% 8%,#fff,transparent),radial-gradient(2.5px 2.5px at 79% 20%,#cbd5e1,transparent),radial-gradient(2px 2px at 5% 48%,#fff,transparent),linear-gradient(180deg,#0b1430,#18224a);
  --room:#111a30;--frame:#33405f;--glowmax:.5;--txt:#f4f6fb;--sub:#c3cbdc;--earth:#0e1626}
@@ -756,7 +833,88 @@ def result_html(kwh_diff, cost_diff, percent_change):
             f'<div class="detail">Tüketiminiz ayda {kwh_diff:.1f} kWh (%{percent_change:.1f}) artar.</div></div>')
 
 
-def suggestion_saving_html(cost_saving, kwh_saving, percent_saving):
-    """Önerinin aylık tasarrufu (sayılar core/ katmanında hesaplanır)."""
-    return (f'<div class="fh-save">−{cost_saving:.2f} TL/ay'
-            f'<small>−{kwh_saving:.1f} kWh · %{percent_saving:.0f} daha az</small></div>')
+# --- Ev halkı ----------------------------------------------------------------
+_PERSON_COLORS = ["#ffc933", "#a7d8c9", "#b9c4f5", "#f5b8a8", "#cfe08a"]
+
+
+def household_head_html(home_name, count, stats):
+    """Ev halkı sayfasının başlığı. stats: [(değer, etiket)]"""
+    boxes = "".join(f"<div><b>{escape(v)}</b><span>{escape(label)}</span></div>" for v, label in stats)
+    return (f'<div class="fh-pf"><div class="fh-pf-av">{escape(home_name[:1])}</div><div>'
+            f'<div class="fh-pf-name">{escape(home_name)}</div><div class="fh-pf-meta">{count} kişi</div></div>'
+            f'<div class="fh-hh-stats">{boxes}</div></div>')
+
+
+def household_html(people):
+    """Üye kartları. people: [(ad, rol, katılma metni, kendisi mi)]"""
+    cards = "".join(
+        f'<div class="fh-person{" me" if me else ""}"><i style="background:{_PERSON_COLORS[i % len(_PERSON_COLORS)]}">'
+        f'{escape(name[:1])}</i><div><b title="{escape(name)}">{escape(name)}</b>'
+        f'<span>{escape(role)}{" · siz" if me else ""}</span>{f"<span>{escape(since)}</span>" if since else ""}</div></div>'
+        for i, (name, role, since, me) in enumerate(people))
+    return f'<div class="fh-hh">{cards}</div>'
+
+
+# --- Akıllı öneriler (sayılar core/advice.py'den gelir) ----------------------
+def budget_html(plan):
+    """Bütçe merdiveni: her adımdan sonra kalan fatura ve hedef çizgisi. plan: core.advice.BudgetPlan"""
+    full = max(plan.current_cost, plan.target) or 1
+    goal = f'<div class="goal" style="left:{plan.target / full * 100:.1f}%"></div>'
+
+    def stair(title, note, cost, gone=0.0, done=False):
+        left = cost / full * 100
+        gone_html = f'<div class="gone" style="left:{left:.1f}%;width:{gone / full * 100:.1f}%"></div>' if gone else ""
+        return (f'<div class="fh-stair{" done" if done else ""}"><div class="fh-stair-top"><span>{escape(title)}</span>'
+                f'<em>{note}</em></div><div class="fh-stair-bar"><div class="left" style="width:{left:.1f}%"></div>'
+                f'{gone_html}{goal}</div></div>')
+
+    rows = [stair("Şu anki fatura", f"{fmt_money(plan.current_cost)} TL", plan.current_cost,
+                  done=not plan.steps and plan.reached)]
+    for i, s in enumerate(plan.steps, 1):
+        price = f" · cihaz ~{fmt_price(s.price)} TL" if s.price else ""
+        rows.append(stair(f"{i}. {s.title}{price}", f"<b>−{fmt_money(s.saving)}</b> → {fmt_money(s.cost_after)} TL",
+                          s.cost_after, s.saving, plan.reached and i == len(plan.steps)))
+    if plan.reached:
+        state = '<span class="ok">Hedefin içindesiniz</span>' if not plan.steps else '<span class="ok">Hedefe ulaşılıyor</span>'
+    else:
+        state = f'<span class="no">Hedefe {fmt_money(plan.final_cost - plan.target)} TL kalıyor</span>'
+    head = (f'<div class="fh-goal"><div><b>{fmt_money(plan.final_cost)} TL</b>'
+            f'<span>{"planla aylık fatura" if plan.steps else "aylık fatura"}</span></div>{state}</div>')
+    return (f'<div class="fh-plan">{head}<div class="fh-stairs">{"".join(rows)}</div>'
+            f'<div class="fh-stair-key"><i></i>Hedefiniz: {fmt_price(plan.target)} TL</div></div>')
+
+
+def payback_text(months):
+    """Geri ödeme süresini okunur yazar: 5 ay / 3,2 yıl."""
+    if months < 1:
+        return "1 aydan kısa sürede"
+    if months < 24:
+        return f"yaklaşık {months:.0f} ayda"
+    return f"yaklaşık {months / 12:.0f} yılda"
+
+
+def payback_html(months, quick, long):
+    kind = "" if months <= quick else " long" if months > long else " mid"
+    return f'<span class="fh-pay{kind}">Kendini {payback_text(months)} öder</span>'
+
+
+def advice_html(icon, title, text, badge=""):
+    """Öneri satırının sol tarafı. icon: _ICON_PATHS anahtarı."""
+    return (f'<div class="fh-adv"><div class="fh-icon">{svg_icon(icon)}</div><div>'
+            f'<div class="fh-name">{escape(title)}</div><p>{escape(text)}</p>{badge}</div></div>')
+
+
+def saving_html(monthly_tl, note):
+    return f'<div class="fh-save">−{fmt_money(monthly_tl)} TL/ay<small>{escape(note)}</small></div>'
+
+
+def day_strip_html(zones, prices, hour):
+    """24 saatlik tarife şeridi. zones: core.advice.ZONES; prices: TL/kWh; hour: şu anki saat."""
+    parts = [("night", 0, zones["night"][2])] + [(k, zones[k][1], zones[k][2]) for k in ("day", "peak")] + [
+        ("night", zones["night"][1], 24)]
+    blocks = "".join(
+        f'<div class="{k}" style="width:{(end - start) / 24 * 100:.2f}%" title="{zones[k][0]} {prices[k]:.2f} TL/kWh">'
+        + (f"{zones[k][0]}<br>{prices[k]:.2f}" if end - start > 3 else "") + "</div>" for k, start, end in parts)
+    marks = "".join(f'<span style="left:{h / 24 * 100:.2f}%">{h:02d}</span>' for h in (6, 17, 22))
+    return (f'<div class="fh-daywrap"><div class="fh-day">{blocks}<div class="now" style="left:{(hour + .5) / 24 * 100:.1f}%"></div></div>'
+            f'<div class="fh-hours">{marks}</div></div>')
