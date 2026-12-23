@@ -25,6 +25,7 @@ from core.models import DEFAULT_ROOM, Device, House
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "future_home.db"
 DEFAULT_ROOMS = ["Salon", "Mutfak", "Yatak odası", "Banyo", "Çalışma odası"]
 ROLES = ("owner", "member")
+THEMES = ("light", "dark")  # arayüz teması (açık / koyu)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS users (
     username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
     salt          TEXT NOT NULL,
+    theme         TEXT NOT NULL DEFAULT 'light',
     created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS homes (
@@ -74,6 +76,10 @@ class Storage:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            # Eski veritabanlarında tema sütunu yoksa ekle (veriler korunur)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+            if "theme" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'")
 
     @contextmanager
     def _connect(self):
@@ -142,6 +148,31 @@ class Storage:
                                (username,)).fetchone()
         return dict(row) if row else None
 
+    def get_user(self, user_id: int) -> dict:
+        """Kullanıcının herkese açık bilgileri (şifre özeti hariç)."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT id, username, theme, created_at FROM users WHERE id = ?",
+                               (user_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"{user_id} numaralı kullanıcı bulunamadı.")
+        return dict(row)
+
+    def set_username(self, user_id: int, username: str) -> None:
+        """Kullanıcı adını değiştirir; ad alınmışsa sqlite3.IntegrityError verir."""
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET username = ? WHERE id = ?", (username, user_id))
+
+    def set_password(self, user_id: int, password_hash: str, salt: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
+                         (password_hash, salt, user_id))
+
+    def set_theme(self, user_id: int, theme: str) -> None:
+        if theme not in THEMES:
+            raise ValueError(f"Tema {THEMES} içinden biri olmalı.")
+        with self._connect() as conn:
+            conn.execute("UPDATE users SET theme = ? WHERE id = ?", (theme, user_id))
+
     # --- Üyelik (Issue #27 bunları kullanır) -------------------------------
     def add_member(self, home_id: int, user_id: int, role: str = "member") -> None:
         if role not in ROLES:
@@ -149,6 +180,10 @@ class Storage:
         with self._connect() as conn:
             conn.execute("INSERT OR REPLACE INTO home_members (home_id, user_id, role) VALUES (?, ?, ?)",
                          (home_id, user_id, role))
+
+    def remove_member(self, home_id: int, user_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM home_members WHERE home_id = ? AND user_id = ?", (home_id, user_id))
 
     def homes_of_user(self, user_id: int) -> list[dict]:
         with self._connect() as conn:

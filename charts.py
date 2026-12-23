@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import plotly.graph_objects as go
 
-from core.calculator import DEFAULT_UNIT_PRICE, device_breakdown, monthly_kwh
+from core.calculator import DAYS_PER_MONTH, DEFAULT_UNIT_PRICE, device_breakdown, monthly_kwh, room_breakdown
 from core.models import House
 
 CURRENT_COLOR = "#c3c9d6"   # mevcut durum: nötr gri
@@ -23,7 +23,7 @@ GRID = "#eceff5"
 def style(fig: go.Figure) -> go.Figure:
     """Tüm grafiklere ortak yazı tipi, ızgara ve şeffaf zemin uygular."""
     fig.update_layout(
-        font=dict(family="Plus Jakarta Sans, sans-serif", size=13, color=INK),
+        font=dict(family="Mulish, sans-serif", size=13, color=INK),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         hoverlabel=dict(bgcolor="#ffffff", font_size=13, bordercolor=GRID),
     )
@@ -34,25 +34,41 @@ def style(fig: go.Figure) -> go.Figure:
     return fig
 
 
-def breakdown_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE) -> go.Figure:
-    """Cihaz bazlı aylık tüketim dağılımı (yatay çubuk, en çok tüketen en üstte)."""
-    rows = device_breakdown(house, unit_price)
-    rows.reverse()  # Plotly yatay çubukları alttan üste dizer; en büyüğü üste almak için ters çevir
+def breakdown_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE,
+                    days: float = DAYS_PER_MONTH, unit: str = "ay") -> go.Figure:
+    """Cihaz bazlı tüketim dağılımı (yatay çubuk, en çok tüketen en üstte).
+
+    days: dönemin gün sayısı; unit: eksende yazacak dönem ("gün", "hafta", "ay", "yıl").
+    """
+    return _bars([(r["name"], r["kwh"], r["cost"], r["share_percent"])
+                  for r in device_breakdown(house, unit_price, days)], unit)
+
+
+def room_chart(house: House, unit_price: float = DEFAULT_UNIT_PRICE,
+               days: float = DAYS_PER_MONTH, unit: str = "ay") -> go.Figure:
+    """Oda bazlı tüketim dağılımı (Issue #28)."""
+    return _bars([(r["room"], r["kwh"], r["cost"], r["share_percent"])
+                  for r in room_breakdown(house, unit_price, days)], unit)
+
+
+def _bars(rows, unit):
+    """rows: [(ad, kWh, TL, pay %)] çoktan aza. Yatay çubuk grafiği çizer."""
+    rows = list(reversed(rows))  # Plotly yatay çubukları alttan üste dizer; en büyüğü üste almak için ters çevir
     fig = go.Figure(go.Bar(
-        x=[r["monthly_kwh"] for r in rows],
-        y=[r["name"] for r in rows],
+        x=[r[1] for r in rows],
+        y=[r[0] for r in rows],
         orientation="h",
         marker_color=[TOP_COLOR if i == len(rows) - 1 else SCENARIO_COLOR for i in range(len(rows))],
-        text=[f"%{r['share_percent']:.0f}" for r in rows],
+        text=[f"%{r[3]:.0f}" for r in rows],
         textposition="outside", cliponaxis=False, textfont=dict(color=MUTED),
-        customdata=[[r["monthly_cost"], r["share_percent"]] for r in rows],
+        customdata=[[r[2], r[3]] for r in rows],
         hovertemplate=(
-            "<b>%{y}</b><br>%{x:.1f} kWh/ay<br>%{customdata[0]:.2f} TL/ay"
+            f"<b>%{{y}}</b><br>%{{x:.1f}} kWh/{unit}<br>%{{customdata[0]:.2f}} TL/{unit}"
             "<br>Toplamdaki pay: %{customdata[1]:.1f} (%)<extra></extra>"
         ),
     ))
     fig.update_layout(
-        xaxis_title="Aylık tüketim (kWh)",
+        xaxis_title=f"Tüketim (kWh / {unit})",
         height=max(250, 35 * len(rows) + 80),
         margin=dict(t=10, l=10, r=70, b=40),
         showlegend=False,
