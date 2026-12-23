@@ -105,3 +105,26 @@ def leave_home(storage: Storage, user_id: int, home_id: int) -> None:
     if role == "owner":
         raise AuthError("Evin sahibi evden ayrılamaz.")
     storage.remove_member(home_id, user_id)
+
+
+def _check_owner(storage: Storage, user_id: int, home_id: int) -> None:
+    if not any(h["id"] == home_id and h["role"] == "owner" for h in storage.homes_of_user(user_id)):
+        raise AuthError("Bunu yalnızca evin sahibi yapabilir.")
+
+
+def rename_home(storage: Storage, user_id: int, home_id: int, name: str) -> str:
+    """Evin adını değiştirir ve yeni adı döndürür. Yalnızca evin sahibi yapabilir."""
+    _check_owner(storage, user_id, home_id)
+    name = name.strip()
+    if not name:
+        raise AuthError("Ev adı boş olamaz.")
+    storage.rename_home(home_id, name)
+    return name
+
+
+def delete_home(storage: Storage, user_id: int, home_id: int) -> None:
+    """Evi siler. Yalnızca sahibi, evde başka üye yokken silebilir (kimsenin evi habersiz silinmesin)."""
+    _check_owner(storage, user_id, home_id)
+    if len(storage.members_of_home(home_id)) > 1:
+        raise AuthError("Evde başka üyeler var. Ev, üyeler ayrıldıktan sonra silinebilir.")
+    storage.delete_home(home_id)

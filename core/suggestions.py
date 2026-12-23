@@ -67,6 +67,27 @@ def _candidates(house: House, library: dict) -> list[Suggestion]:
     return found
 
 
+def all_suggestions(house: House, library: dict, unit_price: float = DEFAULT_UNIT_PRICE,
+                    taken_names: set[str] = frozenset()) -> list[Suggestion]:
+    """Tasarruf sağlayan bütün önerileri büyükten küçüğe döndürür.
+
+    Bir cihazın hem yenileme hem süre önerisi olabilir. taken_names: evde bulunup `house`a
+    dahil edilmemiş (kapalı) cihazların adları; aynı ada geçiren öneri elenir.
+    """
+    found = []
+    for suggestion in _candidates(house, library):
+        if suggestion.new_device is not None and suggestion.new_device.name in taken_names:
+            continue
+        try:
+            new_house = apply_suggestion(house, suggestion)
+        except ValueError:  # ör. evde aynı adlı bir cihaz zaten var
+            continue
+        suggestion.comparison = compare(house, new_house, unit_price)
+        if suggestion.comparison.kwh_diff < -0.05:  # tasarruf yoksa önerme
+            found.append(suggestion)
+    return sorted(found, key=lambda s: s.comparison.kwh_diff)
+
+
 def suggest_scenarios(house: House, library: dict, unit_price: float = DEFAULT_UNIT_PRICE,
                       limit: int = 3) -> list[Suggestion]:
     """En çok tasarruf sağlayan önerileri büyükten küçüğe döndürür.
@@ -75,16 +96,6 @@ def suggest_scenarios(house: House, library: dict, unit_price: float = DEFAULT_U
     `library`, kütüphanedeki cihazları {ad: {"power_w", "hours_per_day"}} olarak verir.
     """
     best = {}
-    for suggestion in _candidates(house, library):
-        try:
-            new_house = apply_suggestion(house, suggestion)
-        except ValueError:  # ör. evde aynı adlı bir cihaz zaten var
-            continue
-        suggestion.comparison = compare(house, new_house, unit_price)
-        if suggestion.comparison.kwh_diff >= -0.05:  # tasarruf yoksa önerme
-            continue
-        current = best.get(suggestion.device_name)
-        if current is None or suggestion.comparison.kwh_diff < current.comparison.kwh_diff:
-            best[suggestion.device_name] = suggestion
-    ranked = sorted(best.values(), key=lambda s: s.comparison.kwh_diff)
-    return ranked[:limit]
+    for suggestion in all_suggestions(house, library, unit_price):
+        best.setdefault(suggestion.device_name, suggestion)  # liste sıralı: ilk gelen en iyisi
+    return list(best.values())[:limit]

@@ -10,6 +10,7 @@ Tablolar:
     home_members  hangi kullanıcının hangi evde olduğu (sahip / üye)
     rooms         evin odaları
     devices       cihazlar; her cihaz bir eve ve bir odaya bağlıdır
+    home_settings evin ayarları (birim fiyat, tarife, bütçe hedefi, cihaz fiyatları)
 
 Bu modül hesap yapmaz; yalnızca kaydeder ve okur.
 """
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS home_members (
     home_id INTEGER NOT NULL REFERENCES homes(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     role    TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    joined_at TEXT,
     PRIMARY KEY (home_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS rooms (
@@ -65,6 +67,12 @@ CREATE TABLE IF NOT EXISTS devices (
     days_per_week REAL NOT NULL DEFAULT 7,
     UNIQUE (home_id, name)
 );
+CREATE TABLE IF NOT EXISTS home_settings (
+    home_id INTEGER NOT NULL REFERENCES homes(id) ON DELETE CASCADE,
+    key     TEXT NOT NULL,
+    value   REAL NOT NULL,
+    PRIMARY KEY (home_id, key)
+);
 """
 
 
@@ -80,6 +88,10 @@ class Storage:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
             if "theme" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'")
+            # Eski üyeliklerin katılma tarihi bilinmediği için boş kalır
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(home_members)")}
+            if "joined_at" not in columns:
+                conn.execute("ALTER TABLE home_members ADD COLUMN joined_at TEXT")
 
     @contextmanager
     def _connect(self):
@@ -113,6 +125,15 @@ class Storage:
         if row is None:
             raise KeyError(f"{home_id} numaralı ev bulunamadı.")
         return dict(row)
+
+    def rename_home(self, home_id: int, name: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE homes SET name = ? WHERE id = ?", (name, home_id))
+
+    def delete_home(self, home_id: int) -> None:
+        """Evi odaları, cihazları, ayarları ve üyelikleriyle birlikte siler (geri alınamaz)."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM homes WHERE id = ?", (home_id,))
 
     def first_home_id(self) -> int | None:
         """Kayıtlı ilk evin kimliği; hiç ev yoksa None (girişsiz kullanım için)."""
@@ -178,7 +199,9 @@ class Storage:
         if role not in ROLES:
             raise ValueError(f"Geçersiz rol: {role}")
         with self._connect() as conn:
-            conn.execute("INSERT OR REPLACE INTO home_members (home_id, user_id, role) VALUES (?, ?, ?)",
+            conn.execute("INSERT INTO home_members (home_id, user_id, role, joined_at) "
+                         "VALUES (?, ?, ?, CURRENT_TIMESTAMP) "
+                         "ON CONFLICT (home_id, user_id) DO UPDATE SET role = excluded.role",
                          (home_id, user_id, role))
 
     def remove_member(self, home_id: int, user_id: int) -> None:
@@ -196,11 +219,22 @@ class Storage:
     def members_of_home(self, home_id: int) -> list[dict]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT u.id, u.username, m.role FROM users u "
+                "SELECT u.id, u.username, m.role, m.joined_at FROM users u "
                 "JOIN home_members m ON m.user_id = u.id WHERE m.home_id = ? "
                 "ORDER BY m.role DESC, u.username",
                 (home_id,)).fetchall()
         return [dict(r) for r in rows]
+
+    # --- Ev ayarları (ev halkı ortak kullanır) ------------------------------
+    def get_settings(self, home_id: int) -> dict[str, float]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT key, value FROM home_settings WHERE home_id = ?", (home_id,)).fetchall()
+        return {r["key"]: r["value"] for r in rows}
+
+    def set_setting(self, home_id: int, key: str, value: float) -> None:
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO home_settings (home_id, key, value) VALUES (?, ?, ?)",
+                         (home_id, key, float(value)))
 
     # --- Odalar ----------------------------------------------------------
     def list_rooms(self, home_id: int) -> list[str]:

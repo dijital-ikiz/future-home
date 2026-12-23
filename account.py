@@ -3,15 +3,23 @@
 Hesap ve ev işlemlerinin kendisi core/auth.py'dedir; bu dosya yalnızca ekranları çizer.
 """
 
+import secrets
+from html import escape
+
 import streamlit as st
 
 from core import auth
+from core.calculator import per_person
 from core.demo import DEMO_MEMBER, DEMO_OWNER, DEMO_PASSWORD
 from ui import (
     LOGIN_CSS,
     account_html,
     brand_html,
+    fmt_money,
+    fmt_num,
     form_head_html,
+    household_head_html,
+    household_html,
     login_hero_html,
     members_html,
     profile_head_html,
@@ -85,7 +93,7 @@ def _join_form(storage, user, key):
     """Ev koduyla katılma formu; başarılı olursa o eve geçer."""
     with st.form(f"join_{key}", border=False):
         code = st.text_input("Ev kodu", max_chars=6, key=f"join_code_{key}", placeholder="ör. K7M2QX")
-        if st.form_submit_button("Eve katıl", width="stretch", key=f"join_submit_{key}"):
+        if st.form_submit_button("Eve katıl", type="primary", width="stretch", key=f"join_submit_{key}"):
             try:
                 _start_session(user, auth.join_home(storage, user["id"], code.strip()))
                 st.rerun()
@@ -146,6 +154,15 @@ def require_account(storage):
     return user, homes
 
 
+def home_labels(homes):
+    """Ev seçim kutusunun etiketleri: {id: ad}. Aynı adlı evler koduyla ayrılır.
+
+    Streamlit seçimi etikete göre eşleştirir; etiketler aynı olursa yanlış ev açılır.
+    """
+    names = [h["name"] for h in homes]
+    return {h["id"]: f"{h['name']} ({h['invite_code']})" if names.count(h["name"]) > 1 else h["name"] for h in homes}
+
+
 def account_sidebar(storage, user, homes):
     """Kenar çubuğundaki hesap bölümü: ev seçimi, ev kodu, üyeler, çıkış."""
     home_id = st.session_state.home_id
@@ -153,13 +170,19 @@ def account_sidebar(storage, user, homes):
     st.markdown(account_html(user["username"], home["name"], ROLE_NAMES[home["role"]]), unsafe_allow_html=True)
     if len(homes) > 1:
         ids = [h["id"] for h in homes]
-        names = {h["id"]: h["name"] for h in homes}
-        picked = st.selectbox("Ev", ids, index=ids.index(home_id), format_func=names.get, key="home_pick")
+        labels = home_labels(homes)
+        picked = st.selectbox("Ev", ids, index=ids.index(home_id), format_func=labels.get,
+                              key=_fresh_key("home_pick"))
         if picked != home_id:
+            view = st.session_state.get("view")
             _start_session(user, picked)
+            st.session_state.view = view  # açık sayfada kal (ör. ev halkı)
             st.rerun()
     members = storage.members_of_home(home_id)
     st.markdown(members_html([(m["username"], ROLE_NAMES[m["role"]]) for m in members]), unsafe_allow_html=True)
+    if st.button("Ev halkını gör", icon=":material/group:", width="stretch", key="open_household"):
+        st.session_state.view = "household"
+        st.rerun()
     st.markdown('<div class="fh-side-lab">Davet kodu</div>', unsafe_allow_html=True)
     st.code(home["invite_code"], language=None)
     st.caption("Bu kodu paylaşarak ev halkını bu eve davet edin.")
@@ -170,9 +193,9 @@ def account_sidebar(storage, user, homes):
         with new_tab:
             _create_form(storage, user, "side")
     theme = st.session_state.get("theme", "light")
-    # anahtar adı temaya bağlı: tema profil sayfasından değişince anahtar da yeniden kurulur
-    st.toggle("Koyu tema", value=theme == "dark", key=f"dark_toggle_{theme}",
-              on_change=_toggle_theme, args=(storage, user["id"], f"dark_toggle_{theme}"))
+    toggle_key = _fresh_key("dark_toggle")
+    st.toggle("Koyu tema", value=theme == "dark", key=toggle_key,
+              on_change=_toggle_theme, args=(storage, user["id"], toggle_key))
     prof, out = st.columns(2)
     if prof.button("Profil", icon=":material/person:", width="stretch", key="open_profile"):
         st.session_state.view = "profile"
@@ -181,10 +204,58 @@ def account_sidebar(storage, user, homes):
         logout()
 
 
-def _toggle_theme(storage, user_id, key):
-    theme = "dark" if st.session_state[key] else "light"
+def _fresh_key(name):
+    """Tema ya da ev her değiştiğinde yenilenen anahtar.
+
+    Anahtar aynı kalırsa tarayıcı kontrolün eski seçimini geri gönderir ve değişiklik geri alınır.
+    """
+    return f"{name}_{st.session_state.setdefault('key_token', secrets.token_hex(4))}"
+
+
+def _set_theme(storage, user_id, theme):
     st.session_state.theme = theme
+    st.session_state.pop("key_token", None)
     storage.set_theme(user_id, theme)
+
+
+def _toggle_theme(storage, user_id, key):
+    _set_theme(storage, user_id, "dark" if st.session_state[key] else "light")
+
+
+def _pick_theme(storage, user_id, key):
+    choice = st.session_state[key]
+    if choice:  # seçili düğmeye yeniden basılırsa None gelir
+        _set_theme(storage, user_id, "dark" if choice == "Koyu" else "light")
+
+
+def household_page(storage, user, homes, monthly_kwh, monthly_cost):
+    """Ev halkı sayfası: üyeler, kişi başı tüketim ve davet kodu. Tutarlar açık cihazlara göredir."""
+    home = next(h for h in homes if h["id"] == st.session_state.home_id)
+    members = storage.members_of_home(home["id"])
+    if st.button("Panele dön", icon=":material/arrow_back:", key="close_household"):
+        st.session_state.view = None
+        st.rerun()
+    st.markdown(household_head_html(home["name"], len(members), [
+        (f"{fmt_money(per_person(monthly_cost, len(members)))} TL", "kişi başı aylık fatura"),
+        (f"{fmt_num(per_person(monthly_kwh, len(members)))} kWh", "kişi başı aylık tüketim"),
+    ]), unsafe_allow_html=True)
+
+    with st.container(key="card-household"):
+        st.markdown("#### Ev halkı")
+        people = []
+        for m in members:
+            since = ".".join(reversed(m["joined_at"][:10].split("-"))) if m["joined_at"] else ""
+            people.append((m["username"], ROLE_NAMES[m["role"]].capitalize(),
+                           f"Katılım: {since}" if since else "", m["id"] == user["id"]))
+        st.markdown(household_html(people), unsafe_allow_html=True)
+        st.caption("Evdeki herkes aynı cihazları ve ayarları görür, değiştirebilir. "
+                   "Kişi başı değerler yalnızca bu listedeki üyelere bölünür.")
+
+    with st.container(key="card-invite"):
+        text_col, code_col = st.columns([3, 1.3], vertical_alignment="center", gap="large")
+        text_col.markdown("#### Birini davet edin")
+        text_col.caption("Kodu paylaşın. Kayıt olduktan sonra \"Bir eve katıl\" bölümüne yazması yeterli.")
+        code_col.code(home["invite_code"], language=None)
 
 
 def profile_page(storage, user, homes):
@@ -229,23 +300,58 @@ def profile_page(storage, user, homes):
     with left.container(key="card-pf-look"):
         st.markdown("#### Görünüm")
         st.caption("Tercihiniz hesabınıza kaydedilir; bir sonraki girişte de aynı tema açılır.")
-        choice = st.segmented_control("Tema", ["Açık", "Koyu"], key="pf_theme", label_visibility="collapsed",
-                                      default="Koyu" if st.session_state.get("theme") == "dark" else "Açık")
-        theme = "dark" if choice == "Koyu" else "light"
-        if choice and theme != st.session_state.get("theme"):
-            st.session_state.theme = theme
-            storage.set_theme(user["id"], theme)
-            st.rerun()
+        theme_key = _fresh_key("pf_theme")
+        st.segmented_control("Tema", ["Açık", "Koyu"], key=theme_key, label_visibility="collapsed",
+                             default="Koyu" if st.session_state.get("theme") == "dark" else "Açık",
+                             on_change=_pick_theme, args=(storage, user["id"], theme_key))
     with right.container(key="card-pf-homes"):
         st.markdown("#### Evlerim")
         for h in homes:
             row, act = st.columns([3, 1.3], vertical_alignment="center")
-            row.markdown(f'<div class="fh-home-row"><div><b>{h["name"]}</b><br>'
+            row.markdown(f'<div class="fh-home-row"><div><b>{escape(h["name"])}</b><br>'
                          f'<span>{ROLE_NAMES[h["role"]]} · kod {h["invite_code"]}</span></div></div>',
                          unsafe_allow_html=True)
-            if h["role"] == "member" and act.button("Ayrıl", key=f"leave_{h['id']}", width="stretch"):
+            if h["role"] == "owner":
+                with act.popover("Düzenle", width="stretch"):
+                    _edit_home(storage, user, h)
+            elif act.button("Ayrıl", key=f"leave_{h['id']}", width="stretch"):
                 auth.leave_home(storage, user["id"], h["id"])
-                st.session_state.home_id = None
-                st.session_state.message = ("success", f"{h['name']} evinden ayrıldınız.")
-                st.rerun()
+                _home_removed(user, h["id"], f"{h['name']} evinden ayrıldınız.")
         st.caption("Evin sahibi evden ayrılamaz; üyeler istedikleri zaman ayrılabilir.")
+
+
+def _home_removed(user, home_id, message):
+    """Ev silinince ya da evden ayrılınca profil sayfasında kalır; o ev açıksa başka eve geçer."""
+    current = st.session_state.home_id
+    _start_session(user, None if current == home_id else current)
+    st.session_state.view = "profile"
+    st.session_state.message = ("success", message)
+    st.rerun()
+
+
+def _edit_home(storage, user, home):
+    """Evin sahibi için ad değiştirme ve silme."""
+    home_id = home["id"]
+    with st.form(f"rename_{home_id}", border=False):
+        name = st.text_input("Evin adı", value=home["name"], max_chars=40, key=f"rename_name_{home_id}")
+        if st.form_submit_button("Adı kaydet", type="primary", width="stretch", key=f"rename_save_{home_id}"):
+            try:
+                auth.rename_home(storage, user["id"], home_id, name)
+                st.session_state.pop("key_token", None)  # ev seçim kutusu yeni adı göstersin
+                st.session_state.message = ("success", "Evin adı güncellendi.")
+                st.rerun()
+            except auth.AuthError as e:
+                st.error(str(e))
+    if len(storage.members_of_home(home_id)) > 1:
+        st.caption("Evde başka üyeler var. Ev, üyeler ayrıldıktan sonra silinebilir.")
+        return
+    count = len(storage.load_house(home_id).devices)
+    sure = st.checkbox(f"Evi ve {count} cihazını kalıcı olarak sil" if count else "Evi kalıcı olarak sil",
+                       key=f"delete_sure_{home_id}")
+    if st.button("Evi sil", icon=":material/delete:", width="stretch", disabled=not sure, key=f"delete_{home_id}"):
+        try:
+            auth.delete_home(storage, user["id"], home_id)
+        except auth.AuthError as e:  # bu sırada eve biri katılmış olabilir
+            st.error(str(e))
+        else:
+            _home_removed(user, home_id, f"{home['name']} silindi.")
