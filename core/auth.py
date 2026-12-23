@@ -31,9 +31,7 @@ def _hash(password: str, salt: str) -> str:
 
 def register(storage: Storage, username: str, password: str) -> dict:
     """Yeni kullanıcı oluşturur ve {"id", "username"} döndürür."""
-    username = username.strip()
-    if len(username) < MIN_USERNAME_LENGTH:
-        raise AuthError(f"Kullanıcı adı en az {MIN_USERNAME_LENGTH} karakter olmalı.")
+    username = _check_username(username)
     if len(password) < MIN_PASSWORD_LENGTH:
         raise AuthError(f"Şifre en az {MIN_PASSWORD_LENGTH} karakter olmalı.")
     salt = secrets.token_hex(16)
@@ -68,3 +66,42 @@ def join_home(storage: Storage, user_id: int, invite_code: str) -> int:
     if not any(h["id"] == home_id for h in storage.homes_of_user(user_id)):
         storage.add_member(home_id, user_id, "member")
     return home_id
+
+
+# --- Profil (kullanıcı adı, şifre, evden ayrılma) ---------------------------
+def _check_username(username: str) -> str:
+    username = username.strip()
+    if len(username) < MIN_USERNAME_LENGTH:
+        raise AuthError(f"Kullanıcı adı en az {MIN_USERNAME_LENGTH} karakter olmalı.")
+    return username
+
+
+def change_username(storage: Storage, user_id: int, new_username: str) -> str:
+    """Kullanıcı adını değiştirir ve yeni adı döndürür."""
+    new_username = _check_username(new_username)
+    try:
+        storage.set_username(user_id, new_username)
+    except sqlite3.IntegrityError as exc:
+        raise AuthError("Bu kullanıcı adı alınmış.") from exc
+    return new_username
+
+
+def change_password(storage: Storage, user_id: int, current: str, new: str) -> None:
+    """Mevcut şifre doğruysa şifreyi değiştirir."""
+    user = storage.find_user(storage.get_user(user_id)["username"])
+    if not hmac.compare_digest(_hash(current, user["salt"]), user["password_hash"]):
+        raise AuthError("Mevcut şifre hatalı.")
+    if len(new) < MIN_PASSWORD_LENGTH:
+        raise AuthError(f"Yeni şifre en az {MIN_PASSWORD_LENGTH} karakter olmalı.")
+    salt = secrets.token_hex(16)
+    storage.set_password(user_id, _hash(new, salt), salt)
+
+
+def leave_home(storage: Storage, user_id: int, home_id: int) -> None:
+    """Üye evden ayrılır. Evin sahibi ayrılamaz (ev sahipsiz kalmasın diye)."""
+    role = next((h["role"] for h in storage.homes_of_user(user_id) if h["id"] == home_id), None)
+    if role is None:
+        raise AuthError("Bu evin üyesi değilsiniz.")
+    if role == "owner":
+        raise AuthError("Evin sahibi evden ayrılamaz.")
+    storage.remove_member(home_id, user_id)

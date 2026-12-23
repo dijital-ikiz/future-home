@@ -4,12 +4,14 @@
 """
 
 import json
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import plotly.graph_objects as go
 import streamlit as st
 
-from account import account_sidebar, require_account
+from account import account_sidebar, profile_page, require_account
 from ai.advisor import (
     AdvisorError,
     build_scenario_prompt,
@@ -17,15 +19,17 @@ from ai.advisor import (
     stream_house,
     stream_scenario,
 )
-from charts import CURRENT_COLOR, RED, style, breakdown_chart, scenario_device_chart
+from charts import CURRENT_COLOR, RED, style, breakdown_chart, room_chart, scenario_device_chart
 from core.calculator import (
     DEFAULT_UNIT_PRICE,
+    PERIODS,
     device_breakdown,
     house_daily_kwh,
-    house_monthly_cost,
     house_monthly_kwh,
-    monthly_cost,
-    monthly_kwh,
+    house_period_cost,
+    house_period_kwh,
+    period_kwh,
+    room_lights,
 )
 from core.models import Device, House
 from core.demo import ensure_demo
@@ -35,6 +39,14 @@ from core.suggestions import apply_suggestion, suggest_scenarios
 from ui import (
     CATS,
     CSS,
+    DARK_CSS,
+    PERIOD_WORDS,
+    brand_html,
+    default_room,
+    fmt_money,
+    fmt_num,
+    greeting,
+    house_scene_html,
     category_of,
     device_icon_key,
     gauge_html,
@@ -52,6 +64,9 @@ from ui import (
 
 LIBRARY_PATH = Path(__file__).parent / "data" / "devices.json"
 CHART_CONFIG = {"displayModeBar": False}  # grafiklerin üstündeki araç çubuğunu gizle
+INK = "#0f172a"        # açık temada çubuk rengi
+DARK_BAR = "#e2e8f0"   # koyu temada aynı çubukların rengi
+DARK_CURRENT = "#4b5875"  # koyu temada "mevcut durum" çubukları (senaryodan ayrılsın)
 SAMPLE_DEVICES = {  # örnek ev: cihaz -> oda
     "Klima (inverter olmayan)": "Salon",
     "Buzdolabı (eski)": "Mutfak",
@@ -111,10 +126,32 @@ def persist():
     get_storage().save_house(get_home_id(), st.session_state.house)
 
 
+def local_hour():
+    """Kullanıcının tarayıcı saat dilimindeki saat; bilinmiyorsa sunucu saati."""
+    try:
+        return datetime.now(ZoneInfo(st.context.timezone)).hour
+    except (TypeError, ValueError, OSError, KeyError):
+        return datetime.now().hour
+
+
 def transparent(fig):
-    """Grafiğin arka planını şeffaf yapar; beyaz kartın üstünde temiz dursun."""
+    """Grafiğin arka planını şeffaf yapar; koyu temada yazı ve ızgara renklerini açar."""
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-    return style(fig)
+    fig = style(fig)
+    if st.session_state.get("theme") == "dark":
+        fig.update_layout(font_color="#cbd3e1", legend_font_color="#cbd3e1", hoverlabel=dict(bgcolor="#18213a", bordercolor="#2a3553",
+                                                                font_color="#eef1f7"))
+        fig.update_xaxes(gridcolor="#222c46", tickfont_color="#97a3bb", title_font_color="#97a3bb")
+        fig.update_yaxes(gridcolor="#222c46", tickfont_color="#e6eaf2", title_font_color="#97a3bb")
+        fig.update_traces(selector=dict(type="bar"), textfont_color="#97a3bb")
+        for trace in fig.data:  # koyu lacivert çubuklar koyu zeminde kaybolmasın
+            color = getattr(trace.marker, "color", None) if hasattr(trace, "marker") else None
+            swap = {INK: DARK_BAR, CURRENT_COLOR.lower(): DARK_CURRENT}
+            if isinstance(color, str):
+                trace.marker.color = swap.get(color.lower(), color)
+            elif isinstance(color, (list, tuple)):
+                trace.marker.color = [swap.get(str(c).lower(), c) for c in color]
+    return fig
 
 
 def notify(kind, text):
@@ -122,12 +159,33 @@ def notify(kind, text):
     st.session_state.message = (kind, text)
 
 
-def try_add(house, name, power_w, hours_per_day, days_per_week=7):
+NEW_ROOM = "+ Yeni oda"
+
+
+def room_picker(label, current, key):
+    """Evin odalarından seçim; "+ Yeni oda" seçilirse ad sorulur. Seçilen oda adını (ya da None) döndürür."""
+    rooms = get_storage().list_rooms(get_home_id())
+    rooms += sorted({d.room for d in st.session_state.house.devices} - set(rooms))
+    if current not in rooms:
+        rooms.append(current)
+    choice = st.selectbox(label, rooms + [NEW_ROOM], index=rooms.index(current), key=key)
+    if choice == NEW_ROOM:
+        return st.text_input("Yeni odanın adı", key=f"{key}_new", placeholder="ör. Balkon").strip() or None
+    return choice
+
+
+def try_add(house, name, power_w, hours_per_day, days_per_week=7, room=None):
+    """Cihazı ekler; başarılıysa True döndürür, değilse hatayı mesaj olarak saklar."""
+    if room is None:
+        notify("error", "Yeni odanın adını yazın.")
+        return False
     try:
-        house.add_device(Device(name.strip(), power_w, hours_per_day, days_per_week=days_per_week))
+        house.add_device(Device(name.strip(), power_w, hours_per_day, room=room, days_per_week=days_per_week))
         notify("success", f"{name.strip()} eve eklendi.")
+        return True
     except ValueError as e:
         notify("error", str(e))
+        return False
 
 
 def load_sample(house, library):
@@ -195,6 +253,9 @@ def apply_to_house(new_house, message):
 
 
 user, homes = require_account(get_storage())
+dark = st.session_state.get("theme") == "dark"
+if dark:
+    st.markdown(DARK_CSS, unsafe_allow_html=True)
 house = get_house()
 library = load_library()
 off = st.session_state.setdefault("off", set())
@@ -224,22 +285,45 @@ with st.sidebar:
         persist()
         notify("success", "Ev sıfırlandı.")
         st.rerun()
-    st.caption("Hesaplamalar: günlük kWh = W × saat ÷ 1000 × (haftalık gün ÷ 7), aylık = günlük × 30.")
+    st.caption("Hesaplamalar: günlük kWh = W × saat ÷ 1000 × (haftalık gün ÷ 7); "
+               "haftalık = günlük × 7, aylık = günlük × 30, yıllık = günlük × 365.")
+
+# --- Profil sayfası -------------------------------------------------------------
+if st.session_state.get("view") == "profile":
+    st.markdown(brand_html(), unsafe_allow_html=True)
+    if "message" in st.session_state:
+        st.toast(st.session_state.pop("message")[1], icon=":material/check_circle:")
+    profile_page(get_storage(), user, homes)
+    st.stop()
 
 # --- Üst bant ---------------------------------------------------------------
+with st.container(key="top-bar", horizontal=True, horizontal_alignment="distribute",
+                  vertical_alignment="center"):
+    st.markdown(brand_html(f"{greeting(local_hour())}, {user['username']}"), unsafe_allow_html=True)
+    with st.container(key="period-wrap", width="content"):
+        period = st.segmented_control("Dönem", list(PERIODS), default="Aylık", key="period",
+                                      label_visibility="collapsed") or "Aylık"
+days = PERIODS[period]
+unit = PERIOD_WORDS[period][1]  # "gün", "hafta", "ay", "yıl"
+
+count = f"{len(active.devices)}/{len(house.devices)}"
 if active.devices:
     rows_all = device_breakdown(active, unit_price)
     top = rows_all[0]
     say = (f"Faturanın <b>%{top['share_percent']:.0f}</b> kadarı tek bir cihazdan geliyor: <b>{top['name']}</b>."
            if top["share_percent"] >= 30 else f"En çok tüketen cihaz: <b>{top['name']}</b>.")
     shares = [(r["name"], r["share_percent"]) for r in rows_all]
-    hero = hero_html(f"{house_monthly_cost(active, unit_price):.2f}", f"{house_monthly_kwh(active):.1f}",
-                     f"{house_daily_kwh(active):.2f}", f"{len(active.devices)}/{len(house.devices)}", shares, say)
+    second = ((fmt_num(house_monthly_kwh(active)), "kWh / ay") if period == "Günlük"
+              else (fmt_num(house_daily_kwh(active)), "kWh / gün"))
+    hero = hero_html(fmt_money(house_period_cost(active, unit_price, days)),
+                     [(fmt_num(house_period_kwh(active, days)), f"kWh / {unit}"), second, (count, "cihaz")],
+                     shares, say, period)
 elif house.devices:
-    hero = hero_html("0.00", "0.0", "0.00", f"0/{len(house.devices)}", None,
-                     "Tüm cihazlar kapalı. Listeden açarak hesaba katın.")
+    hero = hero_html("0.00", [("0", f"kWh / {unit}"), (count, "cihaz")], None,
+                     "Tüm cihazlar kapalı. Listeden açarak hesaba katın.", period)
 else:
-    hero = hero_html("—", "—", "—", "0", None, "Cihazlarınızı ekleyin; faturanızın nereye gittiğini görün.")
+    hero = hero_html("—", [("—", f"kWh / {unit}"), ("0", "cihaz")], None,
+                     "Cihazlarınızı ekleyin; faturanızın nereye gittiğini görün.", period)
 st.markdown(hero, unsafe_allow_html=True)
 
 if "message" in st.session_state:
@@ -262,11 +346,16 @@ with tab_home:
                 persist()
                 st.rerun()
     else:
-        rows = device_breakdown(house, unit_price)
+        rows = device_breakdown(house, unit_price, days)
         devices_by_name = {d.name: d for d in house.devices}
         main_col, side_col = st.columns([2.3, 1], gap="large")
 
         with main_col:
+            st.markdown(f"#### Eviniz şu an <span class='fh-sub'>· {PERIOD_WORDS[period][0]} tüketim</span>",
+                        unsafe_allow_html=True)
+            st.markdown(house_scene_html(room_lights(house, active, unit_price, days), unit,
+                                         house_daily_kwh(active)), unsafe_allow_html=True)
+
             cat = st.pills("Cihaz türü", CATS, default=CATS[0], label_visibility="collapsed",
                            key="cat_filter") or CATS[0]
             cat_idx = CATS.index(cat)
@@ -277,7 +366,7 @@ with tab_home:
                 dev = devices_by_name[r["name"]]
                 with qa_cols[i].container(key=f"qa-{i}"):
                     st.markdown(qcard_html(dev.name, dev.power_w, dev.hours_per_day,
-                                           r["monthly_kwh"], r["share_percent"]), unsafe_allow_html=True)
+                                           r["kwh"], r["share_percent"], unit), unsafe_allow_html=True)
 
             shown = [(i, r) for i, r in enumerate(rows)
                      if cat_idx == 0 or category_of(r["name"]) == cat_idx]
@@ -292,14 +381,14 @@ with tab_home:
                     is_off = device.name in off
                     with st.container(key=f"row-{i}" + ("-off" if is_off else "")):
                         c_name, c_bar, c_kwh, c_on, c_edit = st.columns(
-                            [3.6, 2.6, 1.7, 0.7, 2.1], vertical_alignment="center")
+                            [4.6, 1.9, 1.8, 0.8, 2.1], vertical_alignment="center")
                         c_name.markdown(row_name_html(device.name, device.power_w, device.hours_per_day, i == 0,
                                                       device.days_per_week, device.room),
                                         unsafe_allow_html=True)
                         c_bar.markdown(row_bar_html(r["share_percent"], r["monthly_kwh"] / biggest * 100, i == 0),
                                        unsafe_allow_html=True)
-                        c_kwh.markdown(val_html(f"{r['monthly_kwh']:.1f} kWh",
-                                                f"{r['monthly_cost']:.2f} TL/ay"), unsafe_allow_html=True)
+                        c_kwh.markdown(val_html(f"{fmt_num(r['kwh'])} kWh",
+                                                f"{fmt_money(r['cost'])} TL/{unit}"), unsafe_allow_html=True)
                         c_on.toggle(f"{device.name} hesaba dahil", value=not is_off, key=f"on_{device.name}",
                                     label_visibility="collapsed", on_change=set_on, args=(device.name,))
                         with c_edit.popover("Düzenle", width="stretch"):
@@ -317,15 +406,20 @@ with tab_home:
                                 value=int(round(device.days_per_week)), step=1,
                                 key=f"edit_days_{device.name}",
                             )
+                            new_room = room_picker("Oda", device.room, f"edit_room_{device.name}")
                             save, delete = st.columns(2)
                             if save.button("Kaydet", type="primary", key=f"save_{device.name}"):
-                                house.update_device(device.name, power_w=new_power, hours_per_day=new_hours,
-                                                    days_per_week=new_days)
-                                persist()
-                                for field in ("power", "hours", "days"):
-                                    st.session_state.pop(f"edit_{field}_{device.name}", None)
-                                notify("success", f"{device.name} güncellendi.")
-                                st.rerun()
+                                if new_room is None:
+                                    st.error("Yeni odanın adını yazın.")
+                                else:
+                                    house.update_device(device.name, power_w=new_power, hours_per_day=new_hours,
+                                                        days_per_week=new_days, room=new_room)
+                                    persist()
+                                    for key in ("power", "hours", "days", "room"):
+                                        st.session_state.pop(f"edit_{key}_{device.name}", None)
+                                    st.session_state.pop(f"edit_room_{device.name}_new", None)
+                                    notify("success", f"{device.name} güncellendi.")
+                                    st.rerun()
                             if delete.button("Sil", key=f"delete_{device.name}"):
                                 house.remove_device(device.name)
                                 persist()
@@ -360,8 +454,13 @@ with tab_home:
         # Grafik tam genişlikte: dar yan sütunda cihaz adları kesiliyordu.
         if active.devices:
             with st.container(key="card-breakdown"):
-                st.markdown("#### Cihaza göre tüketim")
-                st.plotly_chart(transparent(breakdown_chart(active, unit_price)), key="chart_breakdown",
+                head, pick = st.columns([3, 2], vertical_alignment="center")
+                by = pick.segmented_control("Grafik", ["Cihazlara göre", "Odalara göre"], default="Cihazlara göre",
+                                            key="chart_by", label_visibility="collapsed") or "Cihazlara göre"
+                title = {"Cihazlara göre": "Cihaza göre", "Odalara göre": "Odaya göre"}[by]
+                head.markdown(f"#### {title} {PERIOD_WORDS[period][0]} tüketim")
+                chart = room_chart if by == "Odalara göre" else breakdown_chart
+                st.plotly_chart(transparent(chart(active, unit_price, days, unit)), key="chart_breakdown",
                                 config=CHART_CONFIG)
 
 # --- 2. Cihaz ekle ----------------------------------------------------------
@@ -389,6 +488,8 @@ with tab_add:
                 )
                 defaults = library[choice]
                 key_suffix = choice
+            room = room_picker("Oda", default_room(choice if mode != "Elle ekle" else name or ""),
+                               f"room_{key_suffix}")
             c1, c2, c3 = st.columns(3)
             power = c1.number_input(
                 "Güç (W)", min_value=0.0, value=float(defaults["power_w"]), step=10.0,
@@ -403,15 +504,16 @@ with tab_add:
                 key=f"days_{key_suffix}", help="Her gün kullanılmayan cihazlar için (ör. çamaşır makinesi 3).",
             )
             if st.button("Eve ekle", icon=":material/add:", type="primary", key="add_button"):
-                try_add(house, name or "", power, hours, days)
-                persist()
-                if mode == "Elle ekle":
-                    st.session_state.pop("manual_name", None)
+                if try_add(house, name or "", power, hours, days, room):
+                    persist()
+                    if mode == "Elle ekle":  # başarılıysa formu temizle; hata varsa yazılanlar kalsın
+                        st.session_state.pop("manual_name", None)
+                        st.session_state.pop("room_manual_new", None)
                 st.rerun()
         with preview_col:
             preview = Device(name.strip() or "Yeni cihaz", power, hours, days_per_week=days)
             st.markdown(
-                preview_html(monthly_kwh(preview), monthly_cost(preview, unit_price)),
+                preview_html(period_kwh(preview, days), period_kwh(preview, days) * unit_price, unit),
                 unsafe_allow_html=True,
             )
 

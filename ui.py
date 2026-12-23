@@ -29,6 +29,10 @@ _ICON_PATHS = {
     "spark": "M12 3l1.900 5.100L19 10l-5.100 1.900L12 17l-1.900-5.100L5 10l5.100-1.900zM19 17l.8 2.200L22 20l-2.200.8L19 23l-.8-2.200L16 20l2.200-.8z",
     "users": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.900M16 3.100a4 4 0 0 1 0 7.800",
     "chart": "M3 3v18h18M7 15l4-4 3 3 6-6",
+    "sofa": "M20 9V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v2M2 16a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0zM4 18v2M20 18v2",
+    "bed": "M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9",
+    "bath": "M9 6 6.500 3.500a1.500 1.500 0 0 0-1-.5C4.700 3 4 3.700 4 4.500V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M2 12h20M7 19v2M17 19v2",
+    "home": "M3 10.500 12 3l9 7.500V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
 }
 
 # Cihaz adında geçen kelimeye göre simge. Sıra önemli: ilk eşleşen kullanılır.
@@ -140,7 +144,7 @@ h4{font-size:1.1rem}
 .fh-bar span{display:block;height:100%;border-radius:999px;background:var(--ink)}
 .top .fh-bar span{background:var(--lime)}
 .fh-bar-lab{color:var(--muted);font-size:.8rem;margin-top:4px}
-.fh-val{text-align:right;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.25}
+.fh-val{white-space:nowrap;text-align:right;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.25}
 .fh-val small{display:block;color:var(--muted);font-weight:500;font-size:.78rem;letter-spacing:0}
 
 /* ekleme önizlemesi, boş durum */
@@ -164,7 +168,7 @@ h4{font-size:1.1rem}
 
 .stButton>button,[data-testid="stPopover"] button{font-weight:600;transition:background-color .15s var(--ease),scale .15s var(--ease)}
 .stButton>button:not(:disabled):active{scale:.97}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 /* v2: çipler, anahtarlar, hızlı erişim kartları, kadran */
 .stApp{background:var(--canvas)}
 [data-testid="stSidebar"]{background:#12141a}
@@ -189,12 +193,124 @@ h4{font-size:1.1rem}
 .fh-dial .mid b{font-size:3.2rem;font-weight:800;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .fh-dial .mid span{color:var(--muted);font-size:.9rem;margin-top:6px}
 .fh-dial .mid em{font-style:normal;color:var(--muted);font-size:.82rem;margin-bottom:6px}
-[data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked)>div:first-child{background:var(--lime)!important}
-[data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked)>div:first-child>div{background:#fff!important}
 [class*="st-key-card"] [data-testid="stSlider"] [role="slider"]{background:#fff;border:3px solid var(--ink)}
 [class*="st-key-sug-"]{border-top:1px solid var(--line);padding:8px 4px;border-radius:14px}
 [class*="st-key-sug-0"]{border-top:none}
+
+.nw{white-space:nowrap}
+/* mobilde cihaz satırı: ad ve çubuk tam satır, değer + anahtar + düzenle aynı satırda */
+@media(max-width:640px){
+ [class*="st-key-row-"] [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;row-gap:10px!important;column-gap:12px!important}
+ [class*="st-key-row-"] [data-testid="stColumn"]{min-width:0!important;width:auto!important}
+ [class*="st-key-row-"] [data-testid="stColumn"]:nth-child(1),[class*="st-key-row-"] [data-testid="stColumn"]:nth-child(2){flex:1 1 100%!important}
+ [class*="st-key-row-"] [data-testid="stColumn"]:nth-child(3){flex:1 1 auto!important;order:5}
+ [class*="st-key-row-"] [data-testid="stColumn"]:nth-child(3) .fh-val{text-align:right}
+ [class*="st-key-row-"] [data-testid="stColumn"]:nth-child(4){flex:0 0 auto!important;order:3}
+ [class*="st-key-row-"] [data-testid="stColumn"]:nth-child(5){flex:0 0 118px!important;order:4}
+}
+.fh-room-tag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:1px 8px 1px 6px;border-radius:999px;background:var(--canvas);color:var(--muted);font-size:.74rem;font-weight:600}
+.fh-room-tag svg{stroke-width:2}
+
+/* profil sayfası */
+.fh-pf{display:flex;align-items:center;gap:20px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:24px 26px;box-shadow:var(--shadow);margin-bottom:18px}
+.fh-pf-av{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#ffc933,#ffe28a);color:var(--ink);display:grid;place-items:center;
+ font-size:2rem;font-weight:700;text-transform:uppercase;box-shadow:0 10px 24px -10px rgba(255,201,51,.8)}
+.fh-pf-name{font-size:1.8rem;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.fh-pf-meta{color:var(--muted);margin-top:4px}
+.fh-home-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.fh-home-row b{font-weight:600}.fh-home-row span{color:var(--muted);font-size:.85rem}
 [class*="st-key-sug-"] p{margin:0}
+
+/* dönem seçici (marka satırının sağında) */
+.st-key-top-bar .fh-brand{margin:0}
+.st-key-period-wrap{align-items:flex-end}
+.st-key-period-wrap [data-testid="stButtonGroup"]{background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px;box-shadow:var(--shadow)}
+.fh-bill .big,.fh-mini b,.fh-room-val b,.fh-qrow b,.fh-val{transition:color .2s var(--ease)}
+
+.fh-sub{color:var(--muted);font-weight:500;font-size:.9rem;letter-spacing:0}
+/* yazı: başlıklar, marka ve büyük sayılar Comfortaa; gövde Mulish (config.toml) */
+.fh-brand span,.fh-bill .big,.fh-mini b,.fh-cell-val b,.fh-dial .mid b,.fh-preview .value,.fh-result .headline,.fh-pf-name,.fh-pf-av,.fh-av,[data-testid="stMetricValue"]{
+ font-family:"Comfortaa","Mulish",sans-serif;font-weight:700;letter-spacing:0}
+.fh-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Streamlit'in markdown altına koyduğu eksi boşluk kendi kartlarımızı kırpmasın */
+[data-testid="stMarkdownContainer"]:has(>[class^="fh-"]){margin-bottom:0!important}
+.fh-hello{color:var(--muted);font-size:.86rem;margin-top:1px}
+.fh-brand div span{display:block;line-height:1.15}
+
+/* sayaç: rakamlar değer değişince döner */
+.fh-odo{display:inline-flex;flex-direction:row-reverse;vertical-align:bottom;height:1.15em;overflow:hidden;line-height:1.15}
+.fh-odo>span{display:block;height:1.15em}
+.fh-odo i{display:block;font-style:normal;text-align:center;width:.62em;transform:translateY(calc(var(--n)*-1.15em));
+ transition:transform .9s cubic-bezier(.2,.9,.25,1);transition-delay:var(--w);animation:fhRoll 1.1s cubic-bezier(.2,.9,.25,1) var(--w) backwards}
+.fh-odo i b{display:block;height:1.15em;font-weight:inherit;color:inherit}
+@keyframes fhRoll{from{transform:translateY(0)}}
+
+/* canlı ev: her oda, tüketimi kadar parlak yanar */
+@property --g{syntax:"<number>";initial-value:0;inherits:true}
+.fh-scene{--sky:linear-gradient(180deg,#cfe3f7,#eaf1f8 58%,#f7f3e6);--wall:#fff;--room:#fff;--frame:#1b2437;--glow:255,201,51;--glowmax:.62;--txt:#0f172a;--sub:#4b5568;--chip:#eef1f7;--earth:#dfe6d6;
+ position:relative;overflow:hidden;border-radius:24px;border:1px solid var(--line);background:var(--sky);box-shadow:var(--shadow);padding:26px 30px 0;margin:2px 0 20px}
+.fh-orb{position:absolute;right:34px;top:24px;width:38px;height:38px;border-radius:50%;background:#ffd55c;box-shadow:0 0 0 9px rgba(255,213,92,.25),0 0 46px 12px rgba(255,213,92,.45)}
+.fh-roof{position:relative;height:63px;margin:0 -14px -1px;background:var(--frame);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.fh-chim{position:absolute;left:22%;top:34px;width:24px;height:46px;background:var(--frame);border-radius:3px 3px 0 0}
+.fh-body{position:relative;display:flex;flex-wrap:wrap;gap:6px;background:var(--frame);padding:6px;border-radius:0 0 6px 6px}
+.fh-cell{position:relative;overflow:hidden;flex:1 1 var(--b);min-width:0;padding:34px 16px 14px;border-radius:5px;color:var(--txt);transition:--g .9s var(--ease);
+ background:radial-gradient(120% 105% at 50% 0,rgba(var(--glow),calc(var(--g)*var(--glowmax))),rgba(var(--glow),calc(var(--g)*.12)) 78%),var(--room)}
+.fh-cell::before{content:"";position:absolute;left:50%;top:0;width:2px;height:12px;margin-left:-1px;background:var(--frame);opacity:.7}
+.fh-cell::after{content:"";position:absolute;left:50%;top:11px;width:20px;height:10px;margin-left:-10px;border-radius:10px 10px 3px 3px;
+ background:color-mix(in srgb,#ffc933 calc(var(--g)*70% + 30%),#8c97ad);box-shadow:0 5px calc(var(--g)*26px) calc(var(--g)*6px) rgba(255,201,51,calc(var(--g)*.9))}
+.fh-cell.out::after{background:#8c97ad;box-shadow:none}
+.fh-cell-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fh-room-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fh-cell-head span{font-size:.82rem;font-weight:700;color:var(--sub)}
+.fh-cell-val{margin-top:2px;white-space:nowrap}
+.fh-cell-val b{font-size:1.55rem}
+.fh-cell-val small,.fh-cell-cost{color:var(--sub);font-size:.82rem}
+.fh-cell-val small{margin-left:5px}
+.fh-cell-devs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.fh-cell-devs span{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--frame);color:#ffc933;transition:background .4s var(--ease),color .4s var(--ease),transform .2s var(--ease)}
+.fh-cell-devs span:hover{transform:translateY(-2px)}
+.fh-cell-devs span.off{background:transparent;color:var(--sub);box-shadow:inset 0 0 0 1px currentColor;opacity:.5}
+.fh-ground{position:relative;display:flex;align-items:center;gap:12px;margin:0 -30px;padding:13px 30px;background:var(--earth);color:var(--txt);font-size:.85rem}
+.fh-ground b{font-weight:700;white-space:nowrap}
+.fh-ground span{white-space:nowrap}
+.fh-flow{flex:1;min-width:24px;height:4px;border-radius:4px;background:repeating-linear-gradient(90deg,#e0a400 0 10px,transparent 10px 22px);animation:fhFlow var(--s) linear infinite}
+.fh-flow.idle{animation:none;opacity:.3}
+@keyframes fhFlow{to{background-position:22px 0}}
+.fh-scene-note{color:var(--muted);font-size:.85rem;margin:-8px 0 18px}
+@media(max-width:640px){.fh-scene{padding:22px 16px 0}.fh-roof{margin:0 -8px -1px}.fh-cell{flex-basis:40%;padding:32px 12px 12px}.fh-ground{margin:0 -16px;padding:12px 16px}.fh-orb{right:18px;top:16px;width:28px;height:28px}}
+
+/* sekmeler: seçim göstergesi kayan bir hap */
+.stTabs [role="tablist"]{width:fit-content;max-width:100%;gap:2px;padding:4px;border:1px solid var(--line)!important;border-radius:999px;background:var(--card);box-shadow:var(--shadow)}
+.stTabs [role="tab"]{position:relative;isolation:isolate;padding:9px 18px!important;border-radius:999px}
+.stTabs [role="tab"][aria-selected="true"] p{color:#fff}
+.stTabs .react-aria-SelectionIndicator{position:absolute;inset:0;height:100%!important;width:100%;border-radius:999px;background:var(--ink)!important;z-index:-1;transition:translate .35s var(--ease),width .35s var(--ease)}
+[data-testid="stTabPanel"]{animation:fhIn .35s var(--ease)}
+@keyframes fhIn{from{opacity:0;transform:translateY(6px)}}
+
+.stTabs [role="tablist"]::before,.stTabs [role="tablist"]::after{display:none!important}
+
+/* hizalama */
+.st-key-card-devices{gap:4px}
+[class*="st-key-sug-"] [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
+[data-testid="stCaptionContainer"]{opacity:1!important;color:var(--muted)}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"]{color:#9aa4b8}
+[data-testid="stSidebar"] .fh-members{margin-bottom:0}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"]:has(>.fh-side-lab:only-child){margin-bottom:-14px!important}
+
+/* yumuşak geçişler */
+.fh-bar span,.fh-strip span{transition:width .8s var(--ease),opacity .15s var(--ease)}
+[class*="st-key-qa-"]{height:100%;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+[class*="st-key-qa-"]:hover{transform:translateY(-3px);box-shadow:0 16px 30px -18px rgba(15,23,42,.4)}
+[class*="st-key-qa-"] .fh-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-testid="stBaseButton-primary"]:hover,[data-testid="stBaseButton-primaryFormSubmit"]:hover{box-shadow:0 10px 24px -10px rgba(255,201,51,.9)}
+.fh-dial .track{stroke:#e7e9ee}.fh-dial .knob{fill:#fff;stroke:#12141a}
+.fh-dial .tick{stroke:#cfd3dc;transition:stroke .3s}.fh-dial .tick.on{stroke:#ffc933}
+.fh-dial .val{transition:stroke-dasharray .6s var(--ease)}
+.fh-dial .turn{transform-origin:150px 150px;transition:transform .6s var(--ease)}
+
+/* anahtarlar */
+[data-testid="stCheckbox"] label:has(input:checked)>div:first-of-type{background:var(--lime)!important}
+[data-testid="stCheckbox"] label:has(input:checked)>div:first-of-type>div{background:#fff!important}
 
 /* kenar çubuğu: hesap kartı */
 .fh-acc{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
@@ -229,11 +345,92 @@ def category_of(name):
     return 4
 
 
-def qcard_html(name, power_w, hours, kwh, share):
+# Dönem -> (sıfat, birim): "Tahmini aylık fatura", "kWh / ay"
+PERIOD_WORDS = {"Günlük": ("günlük", "gün"), "Haftalık": ("haftalık", "hafta"),
+                "Aylık": ("aylık", "ay"), "Yıllık": ("yıllık", "yıl")}
+
+# Oda adında geçen kelimeye göre simge
+ROOM_ICONS = [("salon", "sofa"), ("oturma", "sofa"), ("mutfak", "utensils"), ("yatak", "bed"),
+              ("çocuk", "bed"), ("banyo", "bath"), ("çalışma", "laptop"), ("ofis", "laptop")]
+
+# Yeni cihaz eklerken önerilen oda (adında geçen kelimeye göre); kullanıcı değiştirebilir
+_ROOM_RULES = [("buzdolab", "Mutfak"), ("fırın", "Mutfak"), ("mikrodalga", "Mutfak"), ("kettle", "Mutfak"),
+               ("bulaşık", "Mutfak"), ("çamaşır", "Banyo"), ("kurutma", "Banyo"), ("saç", "Banyo"),
+               ("şofben", "Banyo"), ("bilgisayar", "Çalışma odası"), ("modem", "Çalışma odası")]
+
+
+def room_icon(room, size=22):
+    lowered = room.lower()
+    return svg_icon(next((k for w, k in ROOM_ICONS if w in lowered), "home"), size)
+
+
+def default_room(device_name):
+    lowered = device_name.lower()
+    return next((room for word, room in _ROOM_RULES if word in lowered), "Salon")
+
+
+def fmt_num(value):
+    """Sayı büyüdükçe ondalığı azaltır: 4.25 / 28.4 / 128 / 1 534"""
+    if value >= 100:
+        return f"{value:,.0f}".replace(",", " ")
+    return f"{value:.1f}" if value >= 10 else f"{value:.2f}"
+
+
+def fmt_money(value):
+    """TL tutarı: 18.00 / 1 534"""
+    return f"{value:,.0f}".replace(",", " ") if value >= 1000 else f"{value:.2f}"
+
+
+def odometer_html(text):
+    """Rakamları dönerek değişen sayı. Ekran okuyucu düz metni okur."""
+    strip = "".join(f"<b>{d}</b>" for d in range(10))
+    cells = []
+    for i, ch in enumerate(reversed(text)):  # birler basamağı hep ilk sırada: değer uzayınca kaymaz
+        cells.append(f'<span><i style="--n:{ch};--w:{i * 40}ms">{strip}</i></span>' if ch.isdigit()
+                     else f"<span>{'&nbsp;' if ch == ' ' else escape(ch)}</span>")
+    return f'<span class="fh-sr">{escape(text)}</span><span class="fh-odo" aria-hidden="true">{"".join(cells)}</span>'
+
+
+def house_scene_html(rooms, unit, daily_kwh):
+    """Evin kesiti: odalar tüketimleri kadar parlak yanar. rooms: core.calculator.room_lights çıktısı."""
+    basis = "34%" if len(rooms) in (2, 4) else "26%"  # 4 oda 2+2, diğerleri satırda en çok 3
+    cells = []
+    for r in rooms:
+        out = not any(on for _, on in r["devices"])
+        glow = 0 if out else 0.12 + 0.88 * r["light"]
+        icons = "".join(
+            f'<span class="{"on" if on else "off"}" role="img" title="{escape(n)}{"" if on else " (kapalı)"}" '
+            f'aria-label="{escape(n)}{"" if on else " (kapalı)"}">{device_icon(n, 17)}</span>' for n, on in r["devices"])
+        cells.append(
+            f'<div class="fh-cell{" out" if out else ""}" style="--g:{glow:.2f};--b:{basis};flex-grow:{1 + r["light"]:.2f}">'
+            f'<div class="fh-cell-head"><div class="fh-room-name">{escape(r["room"])}</div>'
+            f'<span>%{r["share_percent"]:.0f}</span></div>'
+            f'<div class="fh-cell-val"><b>{fmt_num(r["kwh"]) if r["kwh"] else "0"}</b><small>kWh/{unit}</small></div>'
+            f'<div class="fh-cell-cost">{fmt_money(r["cost"])} TL/{unit}</div>'
+            f'<div class="fh-cell-devs">{icons}</div></div>')
+    speed = min(3.0, max(0.35, 8 / daily_kwh)) if daily_kwh else 0
+    flow = f'<div class="fh-flow" style="--s:{speed:.2f}s"></div>' if speed else '<div class="fh-flow idle"></div>'
+    return ('<div class="fh-scene"><div class="fh-orb"></div><div class="fh-chim"></div><div class="fh-roof"></div>'
+            f'<div class="fh-body">{"".join(cells)}</div>'
+            f'<div class="fh-ground"><span>Şebeke</span>{flow}<b>{fmt_num(daily_kwh) if daily_kwh else "0"} kWh/gün</b></div></div>'
+            '<div class="fh-scene-note">Oda ne kadar parlaksa o kadar çok tüketiyor. '
+            'Aşağıdan bir cihazı kapatın, ışığı değişsin.</div>')
+
+
+def greeting(hour):
+    """Saate göre selamlama."""
+    if 5 <= hour < 12:
+        return "Günaydın"
+    if 12 <= hour < 18:
+        return "İyi günler"
+    return "İyi akşamlar" if 18 <= hour < 23 else "İyi geceler"
+
+
+def qcard_html(name, power_w, hours, kwh, share, unit="ay"):
     return (f'<div class="fh-tile">{device_icon(name, 40)}</div>'
             f'<div class="fh-name">{escape(name)}</div>'
             f'<div class="fh-meta">{power_w:g} W · {hours:g} saat/gün</div>'
-            f'<div class="fh-qrow"><b>{kwh:.1f}<small>kWh/ay</small></b><span>%{share:.0f}</span></div>')
+            f'<div class="fh-qrow"><b>{fmt_num(kwh)}<small>kWh/{unit}</small></b><span>%{share:.0f}</span></div>')
 
 
 def gauge_html(hours, current, name):
@@ -244,23 +441,22 @@ def gauge_html(hours, current, name):
     pt = lambda a, rad: (cx + rad * math.cos(math.radians(a)), cy + rad * math.sin(math.radians(a)))
     ang = a0 + hours / 24 * sweep
     x1, y1 = pt(a0, r)
-    x2, y2 = pt(ang, r)
     xe, ye = pt(a0 + sweep, r)
-    track = f"M{x1:.1f} {y1:.1f}A{r} {r} 0 1 1 {xe:.1f} {ye:.1f}"
-    val = f"M{x1:.1f} {y1:.1f}A{r} {r} 0 {1 if ang - a0 > 180 else 0} 1 {x2:.1f} {y2:.1f}" if hours > 0 else ""
+    arc = f"M{x1:.1f} {y1:.1f}A{r} {r} 0 1 1 {xe:.1f} {ye:.1f}"
     ticks = ""
     for i in range(49):
         a = a0 + i / 48 * sweep
         p1, p2 = pt(a, 128), pt(a, 144 if i % 6 == 0 else 138)
-        color = "#ffc933" if a <= ang + 0.01 else "#cfd3dc"
-        ticks += (f'<line x1="{p1[0]:.1f}" y1="{p1[1]:.1f}" x2="{p2[0]:.1f}" y2="{p2[1]:.1f}" stroke="{color}" '
-                  f'stroke-width="{3 if i % 6 == 0 else 2}" stroke-linecap="round"/>')
+        ticks += (f'<line class="tick{" on" if a <= ang + 0.01 else ""}" x1="{p1[0]:.1f}" y1="{p1[1]:.1f}" '
+                  f'x2="{p2[0]:.1f}" y2="{p2[1]:.1f}" stroke-width="{3 if i % 6 == 0 else 2}" stroke-linecap="round"/>')
     shown = f"{hours:g}"
     return ('<div class="fh-dial" role="img" aria-label="' + escape(f"{name}: günde {shown} saat") + '">'
-            f'<svg viewBox="0 0 300 300" aria-hidden="true">{ticks}<path d="{track}" fill="none" stroke="#e7e9ee" '
-            'stroke-width="10" stroke-linecap="round"/>'
-            + (f'<path d="{val}" fill="none" stroke="#ffc933" stroke-width="10" stroke-linecap="round"/>' if val else "")
-            + f'<circle cx="{x2:.1f}" cy="{y2:.1f}" r="13" fill="#fff" stroke="#12141a" stroke-width="3"/></svg>'
+            f'<svg viewBox="0 0 300 300" aria-hidden="true">{ticks}'
+            f'<path class="track" d="{arc}" fill="none" stroke-width="10" stroke-linecap="round"/>'
+            f'<path class="val" d="{arc}" pathLength="100" fill="none" stroke="#ffc933" stroke-width="10" '
+            f'stroke-linecap="round" style="stroke-dasharray:{hours / 24 * 100:.2f} 200"/>'
+            f'<g class="turn" style="transform:rotate({ang - a0:.2f}deg)">'
+            f'<circle class="knob" cx="{x1:.1f}" cy="{y1:.1f}" r="13" stroke-width="3"/></g></svg>'
             f'<div class="mid"><em>şu an {current:g} saat</em><b>{shown}</b><span>saat / gün</span></div></div>')
 
 
@@ -342,10 +538,10 @@ header[data-testid="stHeader"]{background:transparent}
 @keyframes fhSpin{to{--fh-a:360deg}}
 .st-key-card-login{color:var(--ink)}
 .fh-form-head h2{font-size:1.75rem;letter-spacing:-.035em;margin:0 0 4px;padding:0;color:var(--ink)}
-.fh-form-head p{color:var(--muted);margin:0 0 18px}
+.fh-form-head p{color:var(--muted);margin:0 0 4px}
 .st-key-card-login [data-testid="stFormSubmitButton"] button{height:48px;font-weight:700;transition:transform .15s var(--ease),box-shadow .15s var(--ease)}
 .st-key-card-login [data-testid="stFormSubmitButton"] button:hover{transform:translateY(-1px);box-shadow:0 12px 26px -10px rgba(15,23,42,.7)}
-.fh-or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.8rem;margin:8px 0 10px}
+.fh-or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.8rem;margin:0}
 .fh-or::before,.fh-or::after{content:"";flex:1;height:1px;background:var(--line)}
 .st-key-demo_login button{height:46px;border:1.5px dashed #d8b23c;background:#fffaf0;font-weight:700;transition:background .2s var(--ease),transform .15s var(--ease)}
 .st-key-demo_login button:hover{background:#fff3d1;border-color:#c99a14;transform:translateY(-1px)}
@@ -390,18 +586,113 @@ def form_head_html(title, text):
     return f'<div class="fh-form-head"><h2>{escape(title)}</h2><p>{escape(text)}</p></div>'
 
 
-def brand_html():
-    return f'<div class="fh-brand"><b>{svg_icon("zap", 20)}</b><span>Future Home</span></div>'
+def profile_head_html(username, since, home_count):
+    """Profil sayfasının üst kartı."""
+    return (f'<div class="fh-pf"><div class="fh-pf-av">{escape(username[:1])}</div><div>'
+            f'<div class="fh-pf-name">{escape(username)}</div>'
+            f'<div class="fh-pf-meta">{escape(since)} tarihinden beri üye · {home_count} ev</div></div></div>')
 
 
-def hero_html(bill, kwh, daily, count, shares, say):
-    """Üst bant: marka, fatura, özet kutuları, tüketim şeridi.
+DARK_CSS = """
+<style>
+/* koyu tema: açık temanın renklerini koyu tonlarla değiştirir */
+:root{--card:#121a2b;--line:#232d45;--muted:#97a3bb;--canvas:#0a0f1c;--green:#4ade80;--green-soft:rgba(34,197,94,.13);--red-soft:rgba(248,113,113,.13);
+ --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 30px rgba(0,0,0,.35)}
+.stApp{background:radial-gradient(1000px 520px at 95% -10%,rgba(255,201,51,.08),transparent 60%),radial-gradient(800px 500px at -10% 110%,rgba(79,70,229,.10),transparent 60%),var(--canvas)!important}
+[data-testid="stMain"] h1,[data-testid="stMain"] h2,[data-testid="stMain"] h3,[data-testid="stMain"] h4,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] p,[data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+[data-testid="stMain"] label,.fh-name,.fh-room-name,.fh-val,.fh-qrow b,.fh-dial .mid b,.fh-room-val b,.fh-brand span,.fh-pf-name,.fh-rows-head h4{color:#eef1f7}
+[data-testid="stMain"] [data-testid="stCaptionContainer"],[data-testid="stMain"] [data-testid="stCaptionContainer"] p{color:var(--muted)!important}
+.fh-brand b{background:var(--lime);color:var(--ink)}
+.fh-bill{background:linear-gradient(160deg,#151f38,#0f1629);border:1px solid #26314d}
+/* giriş alanları, açılır listeler, menüler */
+[data-testid="stMain"] [data-baseweb="input"],[data-testid="stMain"] [data-baseweb="input"]>div,[data-testid="stMain"] [data-baseweb="base-input"],
+[data-testid="stMain"] [data-baseweb="select"]>div,[data-testid="stMain"] input,[data-testid="stMain"] textarea,
+[data-testid="stPopoverBody"] [data-baseweb="input"],[data-testid="stPopoverBody"] [data-baseweb="base-input"],[data-testid="stPopoverBody"] [data-baseweb="select"]>div,[data-testid="stPopoverBody"] input{
+ background:#18213a!important;color:#eef1f7!important;border-color:#2a3553!important}
+[data-testid="stMain"] [data-baseweb="input"],[data-testid="stMain"] [data-baseweb="select"]>div,[data-testid="stTextInputRootElement"],
+[data-testid="stNumberInputContainer"],[data-testid="stPopoverBody"] [data-baseweb="input"],[data-testid="stPopoverBody"] [data-baseweb="select"]>div{border-color:#2a3553!important}
+[data-testid="stMain"] [data-baseweb="select"] div,[data-testid="stPopoverBody"] [data-baseweb="select"] div{background-color:transparent!important;color:#eef1f7}
+[data-testid="stMain"] [data-baseweb="select"]>div,[data-testid="stPopoverBody"] [data-baseweb="select"]>div{background-color:#18213a!important}
+[data-baseweb="input"] button,[data-baseweb="base-input"]~div,[data-baseweb="base-input"]~div button{background:#18213a!important;color:#cbd3e1!important}
+[data-testid="stMain"] input::placeholder,[data-testid="stPopoverBody"] input::placeholder{color:#6f7b93!important}
+[data-testid="stMain"] [data-baseweb="select"] svg,[data-testid="stPopoverBody"] [data-baseweb="select"] svg{color:#cbd3e1}
+[data-testid="stNumberInputContainer"] button{background:#18213a!important;color:#cbd3e1!important}
+[data-baseweb="popover"] [role="listbox"],[data-baseweb="popover"] ul,[data-baseweb="menu"]{background:#18213a!important}
+[data-baseweb="popover"] li{color:#e6eaf2!important}
+[data-baseweb="popover"] li[aria-selected="true"],[data-baseweb="popover"] li:hover{background:#222d4a!important}
+[data-testid="stPopoverBody"]{background:#121a2b!important;border:1px solid #26314d!important;color:#e6eaf2}
+[data-testid="stPopoverBody"] p,[data-testid="stPopoverBody"] label{color:#e6eaf2}
+/* düğmeler */
+[data-testid="stMain"] [data-testid="stBaseButton-secondary"],[data-testid="stMain"] [data-testid="stPopover"] button,
+[data-testid="stPopoverBody"] [data-testid="stBaseButton-secondary"],[data-testid="stMain"] [data-testid="stBaseButton-secondaryFormSubmit"]{
+ background:#18213a!important;color:#e6eaf2!important;border:1px solid #2a3553!important}
+[data-testid="stMain"] [data-testid="stBaseButton-secondary"]:hover,[data-testid="stMain"] [data-testid="stPopover"] button:hover{background:#202b47!important}
+[data-testid="stMain"] [data-testid="stBaseButton-secondary"] p,[data-testid="stMain"] [data-testid="stPopover"] button p{color:#e6eaf2!important}
+[data-testid="stBaseButton-primaryFormSubmit"]{background:var(--lime)!important;color:#2a2000!important;border:0!important}
+[data-testid="stBaseButton-primaryFormSubmit"] p,[data-testid="stBaseButton-primary"] p{color:#2a2000!important}
+[data-testid="stMetricDelta"]{background:#222c46!important;color:#cbd3e1!important}
+[data-testid="stMetricDelta"] svg{fill:#cbd3e1}
+.fh-home-row b{color:#eef1f7}
+[data-testid="stButtonGroup"] button{background:#18213a!important;box-shadow:none}
+[data-testid="stButtonGroup"] button p{color:#cbd3e1!important}
+[data-testid="stButtonGroup"] button[aria-checked="true"],[data-testid="stButtonGroup"] button[aria-pressed="true"],
+[data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"],[data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"]{background:var(--lime)!important}
+[data-testid="stButtonGroup"] button[aria-checked="true"] p,[data-testid="stButtonGroup"] button[aria-pressed="true"] p,
+[data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"] p,[data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] p{color:#1c1600!important}
+.st-key-period-wrap [data-testid="stButtonGroup"]{background:#121a2b;border-color:#26314d}
+/* sekmeler, anahtarlar */
+.stTabs [role="tablist"]{border-color:var(--line)}
+.stTabs [role="tab"] p{color:var(--muted)}
+.stTabs [role="tab"][aria-selected="true"] p{color:#fff}
+.stTabs [data-baseweb="tab-highlight"]{background:var(--lime)}
+[data-testid="stMain"] [data-testid="stCheckbox"] label:not(:has(input:checked))>div:first-of-type{background:#2a3553!important}
+/* kartlar ve satırlar */
+[class*="st-key-row-"]:hover{background:#18213a}
+.fh-icon{background:#1b2540;color:#e6eaf2}
+.top .fh-icon,[class*="st-key-qa-0"] .fh-tile{background:rgba(255,201,51,.16);color:var(--lime)}
+[class*="st-key-qa-"]{background:var(--card);border-color:var(--line)}
+[class*="st-key-qa-"]:hover{background:#18213a}
+.fh-tile{background:#1b2540;color:#e6eaf2}
+.fh-bar{background:#222c46}.fh-bar span{background:#cbd5e1}.top .fh-bar span{background:var(--lime)}
+.fh-preview{background:#18213a;border:1px solid #2a3553}
+.fh-empty .fh-icon{background:var(--lime);color:var(--ink)}
+.fh-result.good{color:#4ade80}.fh-result.bad{color:#f87171}.fh-result.neutral{background:#18213a;color:#cbd3e1}
+[data-testid="stMetric"]{background:#18213a}
+[data-testid="stTextInputRootElement"],[data-testid="stTextInputRootElement"] div,[data-testid="stTextInputRootElement"] button{background-color:#18213a!important;color:#cbd3e1!important}
+[data-testid="stSliderTickBar"] p,[data-testid="stSliderThumbValue"] p{color:#cbd3e1!important}
+[data-testid="stSlider"] [role="group"]>div>div:first-child{filter:invert(1) hue-rotate(180deg)}
+[data-testid="stSlider"] [role="group"]>div>div:nth-child(2){background:var(--lime)!important;border-color:var(--lime)!important}
+[data-testid="stSelectbox"] div:has(input):not(:has([data-testid="stWidgetLabel"])){background-color:#18213a!important;border-color:#2a3553!important;border-radius:.7rem;color:#eef1f7}
+[data-testid="stSelectbox"] svg{color:#cbd3e1;fill:currentColor}
+[data-testid="stAlert"]{background:#18213a!important;color:#e6eaf2}
+.fh-pf{background:var(--card);border-color:var(--line)}
+/* canlı ev: gece */
+.fh-scene{--sky:radial-gradient(2.5px 2.5px at 12% 22%,#fff,transparent),radial-gradient(2px 2px at 27% 9%,#cbd5e1,transparent),radial-gradient(2.5px 2.5px at 38% 16%,#fff,transparent),radial-gradient(2px 2px at 66% 8%,#fff,transparent),radial-gradient(2.5px 2.5px at 79% 20%,#cbd5e1,transparent),radial-gradient(2px 2px at 5% 48%,#fff,transparent),linear-gradient(180deg,#0b1430,#18224a);
+ --room:#111a30;--frame:#33405f;--glowmax:.5;--txt:#f4f6fb;--sub:#c3cbdc;--earth:#0e1626}
+.fh-orb{background:#f1f4fb;box-shadow:0 0 36px 6px rgba(220,230,255,.35)}
+.fh-cell-devs span.on{background:rgba(8,13,26,.65)}
+.fh-dial .track{stroke:#26314d}.fh-dial .tick{stroke:#3a4766}
+.stTabs [role="tab"][aria-selected="true"] p,.stTabs [role="tab"][aria-selected="true"] span{color:#1c1600!important}
+.stTabs .react-aria-SelectionIndicator{background:var(--lime)!important}
+</style>
+"""
 
-    shares: [(ad, pay %)] büyükten küçüğe. say: tek cümlelik açıklama (HTML kabul eder).
+
+def brand_html(hello=""):
+    """Marka satırı; hello verilirse altına selamlama yazar."""
+    sub = f'<div class="fh-hello">{escape(hello)}</div>' if hello else ""
+    return f'<div class="fh-brand"><b>{svg_icon("zap", 20)}</b><div><span>Future Home</span>{sub}</div></div>'
+
+
+def hero_html(bill, minis, shares, say, period="Aylık"):
+    """Üst bant: fatura, özet kutuları, tüketim şeridi.
+
+    minis: [(değer, etiket)]. shares: [(ad, pay %)] büyükten küçüğe.
+    say: tek cümlelik açıklama (HTML kabul eder). period: PERIOD_WORDS anahtarı.
     """
-    brand = brand_html()
-    mini = "".join(f"<div><b>{v}</b><span>{l}</span></div>" for v, l in
-                   [(kwh, "kWh / ay"), (daily, "kWh / gün"), (count, "cihaz")])
+    adj = PERIOD_WORDS[period][0]
+    mini = "".join(f"<div><b>{v}</b><span>{l}</span></div>" for v, l in minis)
     strip = legend = ""
     if shares:
         strip = '<div class="fh-strip" role="img" aria-label="Tüketimin cihazlara dağılımı">' + "".join(
@@ -411,8 +702,8 @@ def hero_html(bill, kwh, daily, count, shares, say):
             f'<span><i style="{rank_style(i, len(shares))}"></i>{escape(n)} %{p:.0f}</span>'
             for i, (n, p) in enumerate(shares[:4])) + (
             f"<span>+{len(shares) - 4} cihaz</span>" if len(shares) > 4 else "") + "</div>"
-    return (brand + '<div class="fh-bill"><div class="fh-bill-top"><div>'
-            f'<div class="lab">Tahmini aylık fatura</div><div class="big">{bill}<small>TL</small></div>'
+    return ('<div class="fh-bill"><div class="fh-bill-top"><div>'
+            f'<div class="lab">Tahmini {adj} fatura</div><div class="big">{odometer_html(bill)}<small>TL</small></div>'
             f'<div class="say">{say}</div></div><div class="fh-mini">{mini}</div></div>{strip}{legend}</div>')
 
 
@@ -422,27 +713,28 @@ def tip_html(title, text):
 
 
 def row_name_html(name, power_w, hours, top=False, days=7, room=None):
-    days_text = f" · haftada {days:g} gün" if days < 7 else ""
-    room_text = f" · {escape(room)}" if room else ""
+    parts = [f"{power_w:g} W", f"{hours:g} saat/gün"] + ([f"haftada {days:g} gün"] if days < 7 else [])
+    meta = " · ".join(f'<span class="nw">{p}</span>' for p in parts)
+    room_html = f'<div class="fh-room-tag">{room_icon(room, 12)}{escape(room)}</div>' if room else ""
     return (f'<div class="fh-who {"top" if top else ""}"><div class="fh-icon">{device_icon(name)}</div>'
             f'<div><div class="fh-name">{escape(name)}</div>'
-            f'<div class="fh-meta">{power_w:g} W · {hours:g} saat/gün{days_text}{room_text}</div></div></div>')
+            f'<div class="fh-meta">{meta}</div>{room_html}</div></div>')
 
 
 def row_bar_html(share, rel, top=False):
     """rel: en büyük cihaza göre uzunluk (0-100); share: toplamdaki pay (%)."""
     return (f'<div class="{"top" if top else ""}"><div class="fh-bar"><span style="width:{min(rel, 100):.1f}%"></span></div>'
-            f'<div class="fh-bar-lab">Toplamda pay: %{share:.0f}</div></div>')
+            f'<div class="fh-bar-lab">Payı %{share:.0f}</div></div>')
 
 
 def val_html(big, small):
     return f'<div class="fh-val">{big}<small>{small}</small></div>'
 
 
-def preview_html(monthly_kwh, monthly_cost):
+def preview_html(kwh, cost, unit="ay"):
     return ('<div class="fh-preview"><div class="label">Bu cihaz evinize eklenirse</div>'
-            f'<div class="value">{monthly_kwh:.1f}<small>kWh/ay</small></div>'
-            f'<div class="sub">≈ {monthly_cost:.2f} TL/ay</div></div>')
+            f'<div class="value">{fmt_num(kwh)}<small>kWh/{unit}</small></div>'
+            f'<div class="sub">≈ {fmt_money(cost)} TL/{unit}</div></div>')
 
 
 def empty_state_html():

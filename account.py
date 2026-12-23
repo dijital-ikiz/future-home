@@ -7,16 +7,27 @@ import streamlit as st
 
 from core import auth
 from core.demo import DEMO_MEMBER, DEMO_OWNER, DEMO_PASSWORD
-from ui import LOGIN_CSS, account_html, brand_html, form_head_html, login_hero_html, members_html
+from ui import (
+    LOGIN_CSS,
+    account_html,
+    brand_html,
+    form_head_html,
+    login_hero_html,
+    members_html,
+    profile_head_html,
+)
 
 ROLE_NAMES = {"owner": "sahip", "member": "üye"}
 
 
 def _start_session(user, home_id=None):
     """Önceki oturumdan kalan her şeyi temizleyip kullanıcıyı içeri alır."""
+    theme = st.session_state.get("theme") if st.session_state.get("user") == user else None
     for key in list(st.session_state):
         del st.session_state[key]
     st.session_state.user = user
+    if theme:  # aynı kullanıcı ev değiştiriyorsa tema yeniden okunmasın
+        st.session_state.theme = theme
     if home_id is not None:
         st.session_state.home_id = home_id
 
@@ -124,6 +135,8 @@ def require_account(storage):
     if user is None:
         _login_screen(storage)
         st.stop()
+    if "theme" not in st.session_state:  # kullanıcının kayıtlı tema tercihi
+        st.session_state.theme = storage.get_user(user["id"])["theme"]
     homes = storage.homes_of_user(user["id"])
     if not homes:
         _home_setup_screen(storage, user)
@@ -156,5 +169,83 @@ def account_sidebar(storage, user, homes):
             _join_form(storage, user, "side")
         with new_tab:
             _create_form(storage, user, "side")
-    if st.button("Çıkış yap", icon=":material/logout:", width="stretch", key="logout"):
+    theme = st.session_state.get("theme", "light")
+    # anahtar adı temaya bağlı: tema profil sayfasından değişince anahtar da yeniden kurulur
+    st.toggle("Koyu tema", value=theme == "dark", key=f"dark_toggle_{theme}",
+              on_change=_toggle_theme, args=(storage, user["id"], f"dark_toggle_{theme}"))
+    prof, out = st.columns(2)
+    if prof.button("Profil", icon=":material/person:", width="stretch", key="open_profile"):
+        st.session_state.view = "profile"
+        st.rerun()
+    if out.button("Çıkış", icon=":material/logout:", width="stretch", key="logout"):
         logout()
+
+
+def _toggle_theme(storage, user_id, key):
+    theme = "dark" if st.session_state[key] else "light"
+    st.session_state.theme = theme
+    storage.set_theme(user_id, theme)
+
+
+def profile_page(storage, user, homes):
+    """Profil sayfası: kullanıcı adı, şifre, görünüm ve evler."""
+    info = storage.get_user(user["id"])
+    since = info["created_at"][:10].split("-")
+    if st.button("Panele dön", icon=":material/arrow_back:", key="close_profile"):
+        st.session_state.view = None
+        st.rerun()
+    st.markdown(profile_head_html(user["username"], ".".join(reversed(since)), len(homes)), unsafe_allow_html=True)
+
+    left, right = st.columns(2, gap="large")
+    with left.container(key="card-pf-name"):
+        st.markdown("#### Kullanıcı adı")
+        with st.form("pf_name", border=False):
+            new_name = st.text_input("Yeni kullanıcı adı", value=user["username"], key="pf_username")
+            if st.form_submit_button("Kaydet", type="primary", key="pf_name_save"):
+                try:
+                    user["username"] = auth.change_username(storage, user["id"], new_name)
+                    st.session_state.message = ("success", "Kullanıcı adı güncellendi.")
+                    st.rerun()
+                except auth.AuthError as e:
+                    st.error(str(e))
+    with right.container(key="card-pf-pass"):
+        st.markdown("#### Şifre")
+        with st.form("pf_pass", border=False, clear_on_submit=True):
+            current = st.text_input("Mevcut şifre", type="password", key="pf_current")
+            new = st.text_input("Yeni şifre", type="password", key="pf_new",
+                                placeholder=f"En az {auth.MIN_PASSWORD_LENGTH} karakter")
+            again = st.text_input("Yeni şifre (tekrar)", type="password", key="pf_again")
+            if st.form_submit_button("Şifreyi değiştir", type="primary", key="pf_pass_save"):
+                if new != again:
+                    st.error("Yeni şifreler aynı değil.")
+                else:
+                    try:
+                        auth.change_password(storage, user["id"], current, new)
+                        st.success("Şifre değiştirildi.")
+                    except auth.AuthError as e:
+                        st.error(str(e))
+
+    left, right = st.columns(2, gap="large")
+    with left.container(key="card-pf-look"):
+        st.markdown("#### Görünüm")
+        st.caption("Tercihiniz hesabınıza kaydedilir; bir sonraki girişte de aynı tema açılır.")
+        choice = st.segmented_control("Tema", ["Açık", "Koyu"], key="pf_theme", label_visibility="collapsed",
+                                      default="Koyu" if st.session_state.get("theme") == "dark" else "Açık")
+        theme = "dark" if choice == "Koyu" else "light"
+        if choice and theme != st.session_state.get("theme"):
+            st.session_state.theme = theme
+            storage.set_theme(user["id"], theme)
+            st.rerun()
+    with right.container(key="card-pf-homes"):
+        st.markdown("#### Evlerim")
+        for h in homes:
+            row, act = st.columns([3, 1.3], vertical_alignment="center")
+            row.markdown(f'<div class="fh-home-row"><div><b>{h["name"]}</b><br>'
+                         f'<span>{ROLE_NAMES[h["role"]]} · kod {h["invite_code"]}</span></div></div>',
+                         unsafe_allow_html=True)
+            if h["role"] == "member" and act.button("Ayrıl", key=f"leave_{h['id']}", width="stretch"):
+                auth.leave_home(storage, user["id"], h["id"])
+                st.session_state.home_id = None
+                st.session_state.message = ("success", f"{h['name']} evinden ayrıldınız.")
+                st.rerun()
+        st.caption("Evin sahibi evden ayrılamaz; üyeler istedikleri zaman ayrılabilir.")
